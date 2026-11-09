@@ -7,7 +7,7 @@ __pycache__/
 .venv*/
 
 # Raw downloads: keep them out of Git; the refresh step can fetch them again.
-data/raw/
+.DS_Store
 
 # Quarto build folders (commit the rendered, self-contained HTML instead)
 .quarto/
