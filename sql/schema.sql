@@ -11,6 +11,11 @@
 -- Example: the shared course tables, as a team would write them.
 
 -- Row unit: one weather station.
+
+SET ROLE comet_write;
+SET search_path = comet, course, public;
+
+
 CREATE TABLE stations (
   station_id TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
@@ -40,4 +45,12 @@ CREATE TABLE ingestion_runs (
   rows_staged   INTEGER NOT NULL,
   rows_inserted INTEGER NOT NULL,
   rows_updated  INTEGER NOT NULL
+);
+
+CREATE TABLE pittsburgh_oct (
+  station_id TEXT,
+  date       DATE,
+  tmax       NUMERIC,
+  tmin       NUMERIC,
+  precip     NUMERIC
 );

@@ -45,7 +45,7 @@ from pathlib import Path
 
 from course_db import connect
 
-TEAM = "dasher"                                      # your team
+TEAM = "comet"                                      # your team
 CSV_FILE = Path("data/raw/pittsburgh-oct-2025.csv")  # the file to load
 
 # Nothing is saved until this block ends without an error. If any row fails,
