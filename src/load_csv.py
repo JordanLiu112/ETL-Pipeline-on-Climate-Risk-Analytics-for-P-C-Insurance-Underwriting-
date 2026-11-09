@@ -41,19 +41,58 @@ When the file and the table don't match:
     load, and the error names the line and the column.
 """
 
+import csv
+import gzip
 from pathlib import Path
 
+from psycopg import sql
 from course_db import connect
 
-TEAM = "comet"                                      # your team
-CSV_FILE = Path("data/raw/pittsburgh-oct-2025.csv")  # the file to load
+TEAM = "comet"
 
-# Nothing is saved until this block ends without an error. If any row fails,
-# no rows are loaded.
+TABLES = {
+    "storm_details_10yr": ("Details", range(2016, 2026)),
+    "storm_fatalities_10yr": ("Fatalities", range(2016, 2026)),
+    "storm_locations_10yr": ("Locations", range(2016, 2026)),
+    "storm_details_60yr": ("Details", range(1966, 2026)),
+}
+
 with connect(team=TEAM) as conn:
-    with conn.cursor() as cur:
-        with cur.copy("COPY pittsburgh_oct FROM STDIN (FORMAT csv, HEADER true)") as copy:
-            with open(CSV_FILE, "rb") as f:
-                for line in f:
-                    copy.write(line)
-        print(f"Loaded {cur.rowcount} rows from {CSV_FILE}.")
+    for table, (folder, years) in TABLES.items():
+        for year in years:
+            files = list(Path(f"data/raw/{folder}").glob(
+                f"StormEvents_{folder.lower()}-ftp_*_d{year}_c*.csv*"
+            ))
+
+            if len(files) != 1:
+                raise FileNotFoundError(f"Expected one {folder} file for {year}")
+
+            file = files[0]
+            opener = gzip.open if file.suffix == ".gz" else open
+
+            # Read column names from the CSV
+            with opener(file, "rt", encoding="utf-8-sig") as f:
+                columns = [c.strip().lower() for c in next(csv.reader(f))]
+
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"CREATE TEMP TABLE stage (LIKE comet.{table}) ON COMMIT DROP"
+                )
+
+                query = sql.SQL(
+                    "COPY stage ({}) FROM STDIN (FORMAT csv, HEADER true)"
+                ).format(sql.SQL(", ").join(map(sql.Identifier, columns)))
+
+                with cur.copy(query) as copy:
+                    with opener(file, "rb") as f:
+                        for line in f:
+                            copy.write(line)
+
+                cur.execute(
+                    f"INSERT INTO comet.{table} SELECT * FROM stage "
+                    "WHERE TRUE ON CONFLICT DO NOTHING"
+                )
+                loaded = cur.rowcount
+
+            conn.commit()
+            print(f"{table}, {year}: {loaded} new rows")
