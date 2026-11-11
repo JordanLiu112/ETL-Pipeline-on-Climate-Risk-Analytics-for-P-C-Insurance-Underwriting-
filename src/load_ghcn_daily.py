@@ -1,0 +1,51 @@
+# Implementation of function to load GHCN data into tables
+
+import gzip
+from pathlib import Path
+from course_db import connect
+
+TEAM = "comet"
+DATA_DIR = Path("data/raw/GHCN")
+
+# Put all severe weather elements into TARGET_ELEMENTS. Only those will be loaded.
+# Put desired station types into TARGET_PREFIXES. Only those will be loaded.
+# We included precipitation, max and min temps, snow, thunder, hail, and heavy wind at USW and USC stations.
+# Can customize to include different elements or station types. 
+TARGET_ELEMENTS = {b"PRCP", b"TMAX", b"TMIN", b"SNOW", b"WT03", b"WT05", b"WSF5"}
+TARGET_PREFIXES = (b"USW", b"USC")  
+
+csv_files = [
+    f for f in sorted(DATA_DIR.glob("*.csv*"))
+    if ":" not in f.name and (f.name.endswith(".csv") or f.name.endswith(".csv.gz"))
+]
+
+# All-or-nothing load: if one file fails, entire script rolls back
+with connect(team=TEAM) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SET search_path TO comet, public;")
+
+        # Clear out old data before loading new data
+        # Temporary staging table is not used here cuz data is too large (tens of millions of rows)
+        print("Truncating target table ghcn_daily_5yrs...")
+        cur.execute("TRUNCATE TABLE ghcn_daily_5yrs;")
+
+        copy_sql = "COPY ghcn_daily_5yrs FROM STDIN (FORMAT csv, HEADER false)"
+        total_rows = 0
+
+        for csv_file in csv_files:
+            print(f"Streaming {csv_file.name} into database...")
+            opener = gzip.open if csv_file.suffix == ".gz" else open
+
+            with cur.copy(copy_sql) as copy:
+                with opener(csv_file, "rb") as f:
+                    for line in f:
+                        # Only target reliable USW and USC stations and severe weather elements
+                        if line.startswith(TARGET_PREFIXES):
+                            parts = line.split(b",")
+                            if len(parts) > 2 and parts[2] in TARGET_ELEMENTS:
+                                copy.write(line)
+
+            print(f"  -> Loaded {cur.rowcount:,} rows from {csv_file.name}.")
+            total_rows += cur.rowcount
+
+        print(f"\nSUCCESS: Loaded a total of {total_rows:,} rows across all files.")

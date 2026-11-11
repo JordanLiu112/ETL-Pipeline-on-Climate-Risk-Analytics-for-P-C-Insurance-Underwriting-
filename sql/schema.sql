@@ -8,14 +8,12 @@
 --   SET ROLE dasher_write;
 --   SET search_path = dasher, course, public;
 
--- Example: the shared course tables, as a team would write them.
-
--- Row unit: one weather station.
 
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
 
+-- Row unit: one US NWS or Co-op weather station with its metadata, like longitude and latitude
 CREATE TABLE IF NOT EXISTS stations (
   station_id TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
@@ -24,6 +22,21 @@ CREATE TABLE IF NOT EXISTS stations (
   lon        DOUBLE PRECISION NOT NULL CHECK (lon BETWEEN -180 AND 180),
   elevation  NUMERIC(7, 2)                       -- meters
 );
+-- 24,730 rows
+
+-- Row unit: one station and one meteorological variable, with the years of data available for that variable at that station
+CREATE TABLE IF NOT EXISTS ghcn_inventory (
+  station_id TEXT NOT NULL,
+  lat        DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN -90 AND 90),
+  lon        DOUBLE PRECISION NOT NULL CHECK (lon BETWEEN -180 AND 180),
+  element    TEXT NOT NULL,
+  first_year INTEGER CHECK (first_year >= 1750),
+  last_year  INTEGER CHECK (last_year >= 1750),
+  PRIMARY KEY (station_id, element),
+  CHECK (last_year >= first_year),
+  FOREIGN KEY (station_id) REFERENCES stations(station_id) ON DELETE CASCADE
+);
+-- 327,629 rows
 
 -- Row unit: one station on one date.
 CREATE TABLE IF NOT EXISTS observations (
@@ -145,3 +158,42 @@ CREATE TABLE IF NOT EXISTS storm_locations_10yr (
     lon2 TEXT,
     PRIMARY KEY (event_id, location_index)
 );
+
+-- Row unit: one daily weather measurement of one meteorological variable at one station on one day.
+CREATE TABLE IF NOT EXISTS ghcn_daily_5yrs (
+    station_id VARCHAR(11) NOT NULL,
+    obs_date DATE NOT NULL,
+    element VARCHAR(4) NOT NULL,
+    value INTEGER NOT NULL,
+    m_flag VARCHAR(1),
+    q_flag VARCHAR(1),
+    s_flag VARCHAR(1),
+    obs_time VARCHAR(4)
+);
+-- station_id is not a foreign key in the initial raw data loading (~50M rows) to save time but is transformed later
+-- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~10M rows), adds foreign key reference to stations table, and drops long table
+
+-- Row unit: Zillow Home Value Index (ZHVI) for one county for one month (long format)
+CREATE TABLE IF NOT EXISTS zillow_county_monthly (
+    region_id       INTEGER NOT NULL,
+    fips            VARCHAR(5) NOT NULL, -- 5-digit State + Muni FIPS code (e.g. '06037')
+    region_name     TEXT NOT NULL,       -- e.g. 'Los Angeles County'
+    state           CHAR(2) NOT NULL,    -- e.g. 'CA'
+    metro           TEXT,                -- e.g. 'Los Angeles-Long Beach-Anaheim, CA'
+    size_rank       INTEGER,
+    obs_date        DATE NOT NULL,       -- Last day of the month
+    zhvi            NUMERIC(12, 2),      -- Zillow Home Value Index ($)
+    PRIMARY KEY (region_id, obs_date)
+);
+-- 211,160 rows
+
+-- Row unit: US Census Bureau annual population estimate for one county for one year (long format)
+CREATE TABLE IF NOT EXISTS county_population (
+    fips        VARCHAR(5) NOT NULL,
+    obs_year    INTEGER NOT NULL,
+    state_name  TEXT NOT NULL,
+    county_name TEXT NOT NULL,
+    population  INTEGER NOT NULL,
+    PRIMARY KEY (fips, obs_year)
+);
+-- 15720 rows

@@ -1,0 +1,135 @@
+-- Implementation of wide table for GHCN daily meteorological data at USW and USC stations (2021-2026)
+-- Raw GHCN daily meteorological data is stored in a long table (ghcn_daily_5yrs) with ~50 million rows
+-- a wide table drops 75% of the rows and is much easier to query, but takes ~10 minutes to create
+
+BEGIN;
+
+SET ROLE comet_write;
+SET search_path TO comet, course, public;
+
+-- allocate extra session memory 
+SET work_mem = '1GB';
+SET maintenance_work_mem = '1GB';
+
+DROP TABLE IF EXISTS ghcn_daily_wide;
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide (
+    station_id VARCHAR(11) NOT NULL,
+    obs_date DATE NOT NULL,
+    tmax INTEGER,
+    tmin INTEGER,
+    prcp INTEGER,
+    snow INTEGER,
+    wt03 INTEGER,
+    wt05 INTEGER,
+    wsf5 INTEGER,
+    PRIMARY KEY (station_id, obs_date)
+);
+
+-- Row unit: daily weather measurements of multiple meteorological variables at one station on one day
+-- 2021
+INSERT INTO ghcn_daily_wide
+SELECT 
+    station_id, obs_date,
+    MAX(CASE WHEN element = 'TMAX' THEN value END),
+    MAX(CASE WHEN element = 'TMIN' THEN value END),
+    MAX(CASE WHEN element = 'PRCP' THEN value END),
+    MAX(CASE WHEN element = 'SNOW' THEN value END),
+    MAX(CASE WHEN element = 'WT03' THEN value END),
+    MAX(CASE WHEN element = 'WT05' THEN value END),
+    MAX(CASE WHEN element = 'WSF5' THEN value END)
+FROM ghcn_daily_5yrs
+WHERE obs_date >= '2021-01-01' AND obs_date < '2022-01-01'
+GROUP BY station_id, obs_date;
+
+-- 2022
+INSERT INTO ghcn_daily_wide
+SELECT 
+    station_id, obs_date,
+    MAX(CASE WHEN element = 'TMAX' THEN value END),
+    MAX(CASE WHEN element = 'TMIN' THEN value END),
+    MAX(CASE WHEN element = 'PRCP' THEN value END),
+    MAX(CASE WHEN element = 'SNOW' THEN value END),
+    MAX(CASE WHEN element = 'WT03' THEN value END),
+    MAX(CASE WHEN element = 'WT05' THEN value END),
+    MAX(CASE WHEN element = 'WSF5' THEN value END)
+FROM ghcn_daily_5yrs
+WHERE obs_date >= '2022-01-01' AND obs_date < '2023-01-01'
+GROUP BY station_id, obs_date;
+
+-- 2023
+INSERT INTO ghcn_daily_wide
+SELECT 
+    station_id, obs_date,
+    MAX(CASE WHEN element = 'TMAX' THEN value END),
+    MAX(CASE WHEN element = 'TMIN' THEN value END),
+    MAX(CASE WHEN element = 'PRCP' THEN value END),
+    MAX(CASE WHEN element = 'SNOW' THEN value END),
+    MAX(CASE WHEN element = 'WT03' THEN value END),
+    MAX(CASE WHEN element = 'WT05' THEN value END),
+    MAX(CASE WHEN element = 'WSF5' THEN value END)
+FROM ghcn_daily_5yrs
+WHERE obs_date >= '2023-01-01' AND obs_date < '2024-01-01'
+GROUP BY station_id, obs_date;
+
+-- 2024
+INSERT INTO ghcn_daily_wide
+SELECT 
+    station_id, obs_date,
+    MAX(CASE WHEN element = 'TMAX' THEN value END),
+    MAX(CASE WHEN element = 'TMIN' THEN value END),
+    MAX(CASE WHEN element = 'PRCP' THEN value END),
+    MAX(CASE WHEN element = 'SNOW' THEN value END),
+    MAX(CASE WHEN element = 'WT03' THEN value END),
+    MAX(CASE WHEN element = 'WT05' THEN value END),
+    MAX(CASE WHEN element = 'WSF5' THEN value END)
+FROM ghcn_daily_5yrs
+WHERE obs_date >= '2024-01-01' AND obs_date < '2025-01-01'
+GROUP BY station_id, obs_date;
+
+-- 2025
+INSERT INTO ghcn_daily_wide
+SELECT 
+    station_id, obs_date,
+    MAX(CASE WHEN element = 'TMAX' THEN value END),
+    MAX(CASE WHEN element = 'TMIN' THEN value END),
+    MAX(CASE WHEN element = 'PRCP' THEN value END),
+    MAX(CASE WHEN element = 'SNOW' THEN value END),
+    MAX(CASE WHEN element = 'WT03' THEN value END),
+    MAX(CASE WHEN element = 'WT05' THEN value END),
+    MAX(CASE WHEN element = 'WSF5' THEN value END)
+FROM ghcn_daily_5yrs
+WHERE obs_date >= '2025-01-01' AND obs_date < '2026-01-01'
+GROUP BY station_id, obs_date;
+
+-- 2026 (partial year)
+INSERT INTO ghcn_daily_wide
+SELECT 
+    station_id, obs_date,
+    MAX(CASE WHEN element = 'TMAX' THEN value END),
+    MAX(CASE WHEN element = 'TMIN' THEN value END),
+    MAX(CASE WHEN element = 'PRCP' THEN value END),
+    MAX(CASE WHEN element = 'SNOW' THEN value END),
+    MAX(CASE WHEN element = 'WT03' THEN value END),
+    MAX(CASE WHEN element = 'WT05' THEN value END),
+    MAX(CASE WHEN element = 'WSF5' THEN value END)
+FROM ghcn_daily_5yrs
+WHERE obs_date >= '2026-01-01'
+GROUP BY station_id, obs_date;
+
+-- Free up space by truncating raw GHCN daily table after creating wide table
+TRUNCATE TABLE ghcn_daily_5yrs; 
+
+-- Add foreign key constraint to ghcn_daily_wide referencing stations table
+ALTER TABLE ghcn_daily_wide
+ADD CONSTRAINT fk_ghcn_wide_station
+FOREIGN KEY (station_id) 
+REFERENCES stations(station_id)
+ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_ghcn_obs_date 
+ON ghcn_daily_wide (obs_date);
+
+COMMIT;
+
+

@@ -12,3 +12,12 @@ __pycache__/
 # Quarto build folders (commit the rendered, self-contained HTML instead)
 .quarto/
 *_files/
+
+# Ignore Windows Alternate Data Streams & metadata
+*:Zone.Identifier
+*Zone.Identifier*
+*:mshield
+*mshield*
+
+# Ignore raw datasets
+data/raw/
