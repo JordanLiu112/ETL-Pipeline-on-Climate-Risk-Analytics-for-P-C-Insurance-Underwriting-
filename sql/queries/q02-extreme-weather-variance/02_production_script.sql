@@ -6,8 +6,6 @@ SET work_mem = '256MB';
 -- Enable parallel query workers to scan 10M rows across multiple CPU cores
 SET max_parallel_workers_per_gather = 4;
 
-SET search_path TO comet, public;
-
 -- How does severe weather exposure (e.g., hail) vary by season across targeted regions, and what are the implications for seasonal asset pricing?
 -- Better to count discrete hazard days than averaging raw values over season to model risk
 -- Need to adjust for station density, station coverage, and population density
