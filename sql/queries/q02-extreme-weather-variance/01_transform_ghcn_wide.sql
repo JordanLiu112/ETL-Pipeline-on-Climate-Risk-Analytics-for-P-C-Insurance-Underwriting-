@@ -22,11 +22,30 @@ CREATE TABLE IF NOT EXISTS ghcn_daily_wide (
     snow INTEGER,
     wt03 INTEGER,
     wt05 INTEGER,
-    wsf5 INTEGER,
-    PRIMARY KEY (station_id, obs_date)
-);
+    wsf5 INTEGER
+) PARTITION BY RANGE (obs_date);
+
+-- Create partitions by year
+CREATE TABLE ghcn_daily_wide_2021 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2021-01-01') TO ('2022-01-01');
+
+CREATE TABLE ghcn_daily_wide_2022 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2022-01-01') TO ('2023-01-01');
+
+CREATE TABLE ghcn_daily_wide_2023 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2023-01-01') TO ('2024-01-01');
+
+CREATE TABLE ghcn_daily_wide_2024 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
+
+CREATE TABLE ghcn_daily_wide_2025 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+
+CREATE TABLE ghcn_daily_wide_2026 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
 
 -- Row unit: daily weather measurements of multiple meteorological variables at one station on one day
+-- INSERTs need to be broken up or it will time out
 -- 2021
 INSERT INTO ghcn_daily_wide
 SELECT 
@@ -120,15 +139,19 @@ GROUP BY station_id, obs_date;
 -- Free up space by truncating raw GHCN daily table after creating wide table
 TRUNCATE TABLE ghcn_daily_5yrs; 
 
+-- Add primary key on (station_id, obs_date) after the INSERTs for speed
+ALTER TABLE ghcn_daily_wide ADD PRIMARY KEY (station_id, obs_date);
+
+-- Create index to increase query speed
+CREATE INDEX idx_ghcn_wide_obs_date
+    ON ghcn_daily_wide (obs_date);
+
 -- Add foreign key constraint to ghcn_daily_wide referencing stations table
 ALTER TABLE ghcn_daily_wide
 ADD CONSTRAINT fk_ghcn_wide_station
 FOREIGN KEY (station_id) 
 REFERENCES stations(station_id)
 ON DELETE CASCADE;
-
-CREATE INDEX IF NOT EXISTS idx_ghcn_obs_date 
-ON ghcn_daily_wide (obs_date);
 
 COMMIT;
 

@@ -24,7 +24,7 @@ def resolve_station_fips(station):
 
         counties = res.get("result", {}).get("geographies", {}).get("Counties", [])
         if counties:
-            # GEOID is the combined 5-digit FIPS (e.g., '06037')
+            # 5-digit FIPS
             fips = counties[0].get("GEOID")
             if not fips:
                 fips = counties[0].get("STATE", "") + counties[0].get("COUNTY", "")

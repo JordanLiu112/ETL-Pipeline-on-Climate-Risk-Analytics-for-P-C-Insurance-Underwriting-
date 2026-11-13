@@ -1,0 +1,72 @@
+User prompt: Help me write the load_ghcn function so that it looks like the load_csv template
+Response: Here is load_ghcn.py rewritten to mirror the structure, transaction block, and cursor style of your course template while handling the GHCN .csv.gz files, US station filtering, and staging:
+import gzip
+from pathlib import Path
+from course_db import connect
+
+TEAM = "comet"
+DATA_DIR = Path("data/raw/ghcn")
+
+# Standard GHCN daily CSV columns (files have no header row)
+GHCN_COLS = "(station_id, date_raw, element, value, m_flag, q_flag, s_flag, obs_time)"
+
+# Target P&C weather variables: Precipitation, Hail, Thunderstorms, Temps, Snow
+TARGET_ELEMENTS = {b"PRCP", b"WT05", b"WT03", b"TMAX", b"TMIN", b"SNOW"}
+
+# Nothing is saved until this block ends without an error. If any file fails,
+# no rows are committed.
+with connect(team=TEAM) as conn:
+    with conn.cursor() as cur:
+        # Create a temporary staging table to hold raw date strings and avoid key collisions
+        cur.execute("""
+            CREATE TEMP TABLE stage_ghcn (
+                station_id VARCHAR(11),
+                date_raw VARCHAR(8),
+                element VARCHAR(4),
+                value INTEGER,
+                m_flag VARCHAR(1),
+                q_flag VARCHAR(1),
+                s_flag VARCHAR(1),
+                obs_time VARCHAR(4)
+            ) ON COMMIT PRESERVE ROWS;
+        """)
+
+        for csv_file in sorted(DATA_DIR.glob("*.csv*")):
+            opener = gzip.open if csv_file.suffix == ".gz" else open
+            query = f"COPY stage_ghcn {GHCN_COLS} FROM STDIN (FORMAT csv, HEADER false)"
+
+            with cur.copy(query) as copy:
+                with opener(csv_file, "rb") as f:
+                    for line in f:
+                        parts = line.split(b",")
+                        # Filter for US weather stations and core weather variables
+                        if parts[0].startswith(b"US") and parts[2] in TARGET_ELEMENTS:
+                            copy.write(line)
+
+            # Convert raw date string to DATE and insert into production table
+            cur.execute("""
+                INSERT INTO comet.ghcn_daily (station_id, obs_date, element, value, m_flag, q_flag, s_flag, obs_time)
+                SELECT 
+                    station_id,
+                    TO_DATE(date_raw, 'YYYYMMDD'),
+                    element,
+                    value,
+                    m_flag,
+                    q_flag,
+                    s_flag,
+                    obs_time
+                FROM stage_ghcn
+                ON CONFLICT (station_id, obs_date, element) DO NOTHING;
+            """)
+
+            print(f"Loaded {cur.rowcount} rows from {csv_file.name}.")
+            cur.execute("TRUNCATE TABLE stage_ghcn;")
+
+    conn.commit()
+
+
+Key Adjustments
+HEADER false: GHCN CSVs start directly with data, so HEADER false prevents skipping the first observation row.
+opener for .csv.gz: gzip.open decompresses the download archives directly in memory.
+Byte-level Line Filtering: parts[0].startswith(b"US") filters for US weather stations before sending data over the network to PostgreSQL.
+TO_DATE(date_raw, 'YYYYMMDD'): Converts raw date strings (e.g., 20230512) into proper DATE types upon insertion into comet.ghcn_daily.

@@ -1,6 +1,6 @@
 """Report: a client query that takes parameters.
 
-    python src/report.py --team dasher --state PA --start 2025-09-01 --end 2025-10-01
+    python src/report.py --team comet --state PA --start 2025-09-01 --end 2025-10-01
 
 The example counts rainy days by station on the shared course data. Replace the query
 and the options with one of your client questions. Send every value to the database as
