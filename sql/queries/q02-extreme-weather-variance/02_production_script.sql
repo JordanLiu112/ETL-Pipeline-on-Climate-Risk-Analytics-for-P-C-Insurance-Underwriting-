@@ -96,7 +96,8 @@ GROUP BY fips, obs_year, season;
 --WHERE fips IS NULL;
 
 -- Step 2: Need to evaluate severe weather *exposure* to population or real estate value
--- First temp table evaluates risk of encountering severe weather event among 100k people, joining on county and year
+-- First temp table evaluates risk of a person encountering a severe weather day, joining on county and year
+-- To be precise it is the an upper-bound estimate of exposure that measures how many days of severe weather are expected to occur in the same county that a person from this state is in
 -- Second temp table ... among $100k of real estate, joining on 
 
 DROP TABLE IF EXISTS temp_state_pop_exposure;
@@ -130,6 +131,8 @@ CREATE INDEX IF NOT EXISTS idx_temp_pop_exp ON temp_state_pop_exposure (state_na
 
 -- Temp table 2 matches on county, season, and year.
 -- Intepretation: how many severe weather events does $100k of property value in this state experience in a season in a year?
+-- To be precise, it is the an upper-bound estimate of exposure that measures how many severe weather events are expected to occur in the same county that $100k of property value from this state is in
+
 
 DROP TABLE IF EXISTS temp_state_value_exposure;
 
