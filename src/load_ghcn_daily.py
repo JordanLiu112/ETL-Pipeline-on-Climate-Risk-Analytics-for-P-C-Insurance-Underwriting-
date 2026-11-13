@@ -39,10 +39,12 @@ with connect(team=TEAM) as conn:
             with cur.copy(copy_sql) as copy:
                 with opener(csv_file, "rb") as f:
                     for line in f:
-                        # Only target reliable USW and USC stations and severe weather elements
+                        # Only target reliable USW and USC stations, severe weather elements
+                        # parts[5] is the Q-flag which is normally empty unless a measurement fails automated quality control checks
+                        # We drop all rows with non-empty Q-flags since they're bad data
                         if line.startswith(TARGET_PREFIXES):
                             parts = line.split(b",")
-                            if len(parts) > 2 and parts[2] in TARGET_ELEMENTS:
+                            if len(parts) > 5 and parts[2] in TARGET_ELEMENTS and not parts[5]:
                                 copy.write(line)
 
             print(f"  -> Loaded {cur.rowcount:,} rows from {csv_file.name}.")

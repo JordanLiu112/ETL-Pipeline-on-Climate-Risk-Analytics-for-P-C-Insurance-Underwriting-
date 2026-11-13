@@ -141,7 +141,7 @@ def main() -> None:
                         help="do everything, report the counts, then undo it")
     args = parser.parse_args()
 
-    with connect(team=args.team) as conn:
+    with connect(team=TEAM) as conn:
         with conn.transaction():
             rows = fetch(conn, args.start, args.end)
             load_stage(conn, rows)
