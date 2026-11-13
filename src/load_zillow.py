@@ -1,11 +1,11 @@
-# Implementation of function to load Zillow county single-family home value data (2021-2026)
+# Implementation of function to load Zillow all homes by county data (2021-2026)
 
 import pandas as pd
 from pathlib import Path
 from course_db import connect
 
 TEAM = "comet"
-ZILLOW_CSV = Path("data/raw/Zillow/County_zhvi_uc_sfr_tier_0.33_0.67_sm_sa_month.csv")
+ZILLOW_CSV = Path("data/raw/Zillow/County_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv")
 
 # Read Zillow CSV into dataframe to convert to long format
 # Need long format or table will crash every time a new month column is added to the CSV
@@ -18,7 +18,7 @@ id_vars = [
 ]
 date_cols = [c for c in df.columns if c not in id_vars]
 
-# Construct 5-digit FIPS code (e.g., State 6 + Muni 37 -> '06037')
+# Construct 5-digit FIPS code
 df['StateCodeFIPS'] = df['StateCodeFIPS'].fillna(0).astype(int).astype(str).str.zfill(2)
 df['MunicipalCodeFIPS'] = df['MunicipalCodeFIPS'].fillna(0).astype(int).astype(str).str.zfill(3)
 df['fips'] = df['StateCodeFIPS'] + df['MunicipalCodeFIPS']

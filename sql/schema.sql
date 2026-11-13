@@ -12,7 +12,6 @@
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
-
 -- Row unit: one US NWS or Co-op weather station with its metadata, like longitude and latitude
 CREATE TABLE IF NOT EXISTS stations (
   station_id TEXT PRIMARY KEY,
@@ -171,9 +170,9 @@ CREATE TABLE IF NOT EXISTS ghcn_daily_5yrs (
     obs_time VARCHAR(4)
 );
 -- station_id is not a foreign key in the initial raw data loading (~50M rows) to save time but is transformed later
--- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~10M rows), adds foreign key reference to stations table, and drops long table
+-- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~14M rows), adds foreign key reference to stations table, and drops long table
 
--- Row unit: Zillow Home Value Index (ZHVI) for one county for one month (long format)
+-- Row unit: Zillow Home Value Index (ZHVI) for all homes in one county for one month (long format)
 CREATE TABLE IF NOT EXISTS zillow_county_monthly (
     region_id       INTEGER NOT NULL,
     fips            VARCHAR(5) NOT NULL, -- 5-digit State + Muni FIPS code (e.g. '06037')
