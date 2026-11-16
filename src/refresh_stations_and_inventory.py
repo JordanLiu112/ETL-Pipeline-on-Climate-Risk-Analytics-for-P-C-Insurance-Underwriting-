@@ -1,24 +1,34 @@
 """Refresh daily GHCN station and inventory data into stations and ghcn_inventory tables
 https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily
 
-Run it as your team:
+Run it as your team (add --skip-download to use existing local files):
 
     python src/refresh_stations_and_inventory.py --team comet
     python src/load_geocoder_api.py
+    
+    python src/refresh_stations_and_inventory.py --team comet --skip-download
+    python src/load_geocoder_api.py
 
     python src/refresh_stations_and_inventory.py --team comet --dry-run
+    python src/refresh_stations_and_inventory.py --team comet --dry-run --skip-download
 """
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import shutil
+import urllib.request
 
 import psycopg
 
 from course_db import connect
 
-# File paths
+# URLs and file paths
+BASE_URL = "https://www.ncei.noaa.gov/pub/data/ghcn/daily"
+STATIONS_URL = f"{BASE_URL}/ghcnd-stations.txt"
+INVENTORY_URL = f"{BASE_URL}/ghcnd-inventory.txt"
+
 DATA_DIR = Path("data/raw/GHCN")
 STATIONS_FILE = DATA_DIR / "ghcnd-stations.txt"
 INVENTORY_FILE = DATA_DIR / "ghcnd-inventory.txt"
@@ -29,6 +39,23 @@ SOURCE = "GHCN Stations and Inventory Data"
 # We dropped volunteer rain gauges and remote wilderness stations.
 # Also ghcn_daily only loads meteorological data from USW and USC stations to save storage
 TARGET_PREFIXES = ("USW", "USC")
+
+
+# Download file atomically from NOAA NCEI
+def download_source(url: str, dest: Path) -> Path:
+    """Download a source file atomically into data/raw/GHCN/."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = dest.with_suffix(".txt.tmp")
+    print(f"Downloading {url} -> {dest} ...")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, open(tmp_file, "wb") as out:
+            shutil.copyfileobj(response, out)
+        tmp_file.replace(dest)
+    except Exception:
+        tmp_file.unlink(missing_ok=True)
+        raise
+    return dest
+
 
 # Fetch target station records
 def fetch_stations(path: Path = STATIONS_FILE) -> list[tuple]:
@@ -50,6 +77,7 @@ def fetch_stations(path: Path = STATIONS_FILE) -> list[tuple]:
                     )
                 )
     return rows
+
 
 # Fetch inventory records from target stations
 def fetch_inventory(path: Path = INVENTORY_FILE) -> list[tuple]:
@@ -147,6 +175,7 @@ CHECKS = {
         )""",
 }
 
+
 # Validate staging tables against checks
 def validate(conn: psycopg.Connection) -> list[str]:
     problems = []
@@ -155,6 +184,7 @@ def validate(conn: psycopg.Connection) -> list[str]:
         if count:
             problems.append(f"{name}: {count}")
     return problems
+
 
 # First upsert stations, then ghcn_inventory which has station_id foreign key
 # If longitude and latitude change, fips is set to NULL
@@ -229,14 +259,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Refresh GHCN stations and inventory safely.")
     parser.add_argument("--team", required=True, help="your team, e.g. comet")
     parser.add_argument(
+        "--skip-download",
+        action="store_true",
+        help="use existing files in data/raw/GHCN/ instead of downloading",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="do everything, report the counts, then undo it",
     )
     args = parser.parse_args()
 
-    station_rows = fetch_stations()
-    inventory_rows = fetch_inventory()
+    # Get text files from either downloading from the website or from existing local files
+    stations_file = STATIONS_FILE if args.skip_download else download_source(STATIONS_URL, STATIONS_FILE)
+    inventory_file = INVENTORY_FILE if args.skip_download else download_source(INVENTORY_URL, INVENTORY_FILE)
+
+    station_rows = fetch_stations(stations_file)
+    inventory_rows = fetch_inventory(inventory_file)
 
     with connect(team=args.team) as conn:
         with conn.transaction():
@@ -251,8 +290,8 @@ def main() -> None:
             st_ins, st_upd = results["stations"]
             inv_ins, inv_upd = results["ghcn_inventory"]
 
-            log_run(conn, str(STATIONS_FILE), len(station_rows), st_ins, st_upd)
-            log_run(conn, str(INVENTORY_FILE), len(inventory_rows), inv_ins, inv_upd)
+            log_run(conn, str(stations_file), len(station_rows), st_ins, st_upd)
+            log_run(conn, str(inventory_file), len(inventory_rows), inv_ins, inv_upd)
 
             print(
                 f"stations: {len(station_rows)} staged, {st_ins} inserted, {st_upd} updated."

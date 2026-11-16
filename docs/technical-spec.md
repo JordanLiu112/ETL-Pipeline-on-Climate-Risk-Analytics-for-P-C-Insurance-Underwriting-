@@ -9,7 +9,7 @@ editor_options: markdown: wrap: 72 ---
 ## Document header
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Document name** | TS\_[team]\_[system], e.g. TS_dasher_storm-exposure |
 | **Authors** |  |
 | **Created on** |  |
@@ -35,7 +35,7 @@ editor_options: markdown: wrap: 72 ---
 > Every file a receiver needs to run or change the system.
 
 | Object | Type | Description |
-|------------------------|------------------------|------------------------|
+|----|----|----|
 | `sql/schema.sql` | SQL script | Creates every table, key, and constraint |
 | `src/refresh.py` | Program | Inbound interface: pulls new data and appends it safely |
 | `src/report.py` | Program | Client report that takes parameters |
@@ -99,7 +99,7 @@ erDiagram
 > Every source the system loads, plus anything else it needs to run.
 
 | Source | Where it comes from | Access and terms | Updates | Tables it feeds |
-|---------------|---------------|---------------|---------------|---------------|
+|----|----|----|----|----|
 | GHCN-Daily (example) | NOAA NCEI, <https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily> | Public; no account needed | Daily, with late corrections | `stations`, `observations` |
 
 - *(example)* Python 3.13 and the packages in `requirements.txt`; the course server `mads_f26`.
@@ -107,7 +107,7 @@ erDiagram
 ## Roles and authorizations
 
 | Role | Who holds it | Can do |
-|------------------------|------------------------|------------------------|
+|----|----|----|
 | `<team>_write` | The builders until Nov 23, then the receivers | Create and change tables in the team schema |
 | `<team>_read` | The builders after Nov 23, and the TA | Read the team schema |
 
@@ -130,14 +130,14 @@ erDiagram
 > One section per table.
 
 |                   |                                                        |
-|------------------------------------|------------------------------------|
+|-------------------|--------------------------------------------------------|
 | **Description**   | U.S. weather stations from the GHCN-Daily station list |
 | **Row unit**      | One weather station                                    |
 | **Primary key**   | `station_id`                                           |
 | **Referenced by** | `observations.station_id`                              |
 
 | Field | Description | Data source | Data type | Key | Units |
-|------------|------------|------------|------------|------------|------------|
+|----|----|----|----|----|----|
 | `station_id` | GHCN station ID, e.g. `USW00094823` | GHCN station list | TEXT | X |  |
 | `name` | Station name | GHCN station list | TEXT |  |  |
 | `state` | Two-letter state code; can be missing | GHCN station list | CHAR(2) |  |  |
@@ -150,7 +150,7 @@ erDiagram
 > One section per program.
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls new observations and appends them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -168,7 +168,7 @@ erDiagram
 ## Program: `src/refresh_zillow.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls new monthly Zillow All Homes by County data and appends them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -186,7 +186,7 @@ erDiagram
 ## Program: `src/refresh_stations_inventory.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls new daily GHCN station and inventory data and upserts them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -204,7 +204,7 @@ erDiagram
 ## Program: `src/refresh_census.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls yearly US Census county population estimates and upserts them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -222,7 +222,7 @@ erDiagram
 ## Program: `src/refresh_ghcn_daily.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Downloads 2026 daily GHCN weather observations, pivots them to wide format, and upserts them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -240,7 +240,7 @@ erDiagram
 ## Program: `src/load_zillow.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of monthly Zillow All Homes by County data from 2021 onward |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load (superseded by `src/refresh_zillow.py`) |
@@ -256,7 +256,7 @@ erDiagram
 ## Program: `src/load_census.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of 2021–2025 US Census county population estimates into `comet.county_population` |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load (superseded by `src/refresh_census.py`) |
@@ -272,7 +272,7 @@ erDiagram
 ## Program: `src/load_csv.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Loads NOAA Storm Events CSV and CSV.GZ files into 10-year and 60-year tables while skipping duplicate keys |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load |
@@ -288,7 +288,7 @@ erDiagram
 ## Program: `src/load_geocoder_api.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Looks up missing 5-digit county FIPS codes for weather stations via the U.S. Census Geocoder API and updates `comet.stations` |
 | **Type** | Python script (API enrichment / update) |
 | **Status** | Initial load |
@@ -304,7 +304,7 @@ erDiagram
 ## Program: `src/load_ghcn_daily.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of filtered GHCN daily weather observations from local CSV and CSV.GZ files into `ghcn_daily_5yrs` |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load |
@@ -320,7 +320,7 @@ erDiagram
 ## Program: `src/load_stations_and_inventory.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of `USW` and `USC` station metadata and inventory records into `stations` and `ghcn_inventory` |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load (superseded by `src/refresh_stations_inventory.py`) |
@@ -338,7 +338,7 @@ erDiagram
 > One section per client query.
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Client question** | Which Pennsylvania stations reported rain on the most days in September 2025? |
 | **Row unit** | One station |
 | **Test** | `sql/tests/t01-rainy-days-match.sql` |
@@ -354,46 +354,46 @@ erDiagram
 > Note: This script is a table transformation rather than a client `SELECT` query. It pivots raw long-format observations from `ghcn_daily_5yrs` into the year-partitioned `ghcn_daily_wide` table (2021–2026) and truncates `ghcn_daily_5yrs`.
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Client question** | N/A (builds the `ghcn_daily_wide` table for downstream queries) |
 | **Row unit** | One station on one day |
 | **Test** | None |
 
-| Field | Description | Source |
-|--------------|---------------------------------|----------------|
-| `station_id` | Weather station ID | `ghcn_daily_5yrs` |
-| `obs_date` | Observation date | `ghcn_daily_5yrs` |
-| `tmax` | Daily maximum temperature (`TMAX`) | `ghcn_daily_5yrs` |
-| `tmin` | Daily minimum temperature (`TMIN`) | `ghcn_daily_5yrs` |
-| `prcp` | Daily precipitation (`PRCP`) | `ghcn_daily_5yrs` |
-| `snow` | Daily snowfall (`SNOW`) | `ghcn_daily_5yrs` |
-| `wt03` | Thunder indicator (`WT03`) | `ghcn_daily_5yrs` |
-| `wt05` | Hail indicator (`WT05`) | `ghcn_daily_5yrs` |
-| `wsf5` | Fastest 5-second wind speed (`WSF5`) | `ghcn_daily_5yrs` |
+| Field        | Description                          | Source            |
+|--------------|--------------------------------------|-------------------|
+| `station_id` | Weather station ID                   | `ghcn_daily_5yrs` |
+| `obs_date`   | Observation date                     | `ghcn_daily_5yrs` |
+| `tmax`       | Daily maximum temperature (`TMAX`)   | `ghcn_daily_5yrs` |
+| `tmin`       | Daily minimum temperature (`TMIN`)   | `ghcn_daily_5yrs` |
+| `prcp`       | Daily precipitation (`PRCP`)         | `ghcn_daily_5yrs` |
+| `snow`       | Daily snowfall (`SNOW`)              | `ghcn_daily_5yrs` |
+| `wt03`       | Thunder indicator (`WT03`)           | `ghcn_daily_5yrs` |
+| `wt05`       | Hail indicator (`WT05`)              | `ghcn_daily_5yrs` |
+| `wsf5`       | Fastest 5-second wind speed (`WSF5`) | `ghcn_daily_5yrs` |
 
 ## Query: `02_production_script.sql`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Client question** | How does severe weather exposure (e.g., hail) vary by season across targeted regions, and what are the implications for seasonal asset pricing? |
 | **Row unit** | One state in one season of one year (2021–2025) |
 | **Test** | None |
 
 | Field | Description | Source |
-|--------------|---------------------------------|----------------|
+|----|----|----|
 | `state_name` | State name | `county_population` |
 | `obs_year` | Observation year (2021–2025) | `ghcn_daily_wide`, `county_population`, `zillow_county_monthly` |
 | `season` | Meteorological season (`1_Winter`, `2_Spring`, `3_Summer`, `4_Fall`) | `ghcn_daily_wide`, `zillow_county_monthly` |
 | `total_state_population` | Total state population across counties with weather stations | `county_population` |
 | `hail_person_days` | Population-weighted average hail days per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
 | `thunder_person_days` | Population-weighted average thunderstorm days per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
-| `wind_person_days` | Population-weighted average high-wind days (>= 20.0 m/s) per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
-| `rain_person_days` | Population-weighted average heavy rain days (>= 25.4 mm) per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
-| `snow_person_days` | Population-weighted average heavy snow days (>= 100 mm) per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
+| `wind_person_days` | Population-weighted average high-wind days (\>= 20.0 m/s) per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
+| `rain_person_days` | Population-weighted average heavy rain days (\>= 25.4 mm) per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
+| `snow_person_days` | Population-weighted average heavy snow days (\>= 100 mm) per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
 | `total_person_days` | Population-weighted average unique severe weather days per person in the season | `ghcn_daily_wide`, `stations`, `county_population` |
 | `hail_dollar_days` | Property-value-weighted average hail days in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
 | `thunder_dollar_days` | Property-value-weighted average thunderstorm days in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
-| `wind_dollar_days` | Property-value-weighted average high-wind days (>= 20.0 m/s) in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
-| `rain_dollar_days` | Property-value-weighted average heavy rain days (>= 25.4 mm) in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
-| `snow_dollar_days` | Property-value-weighted average heavy snow days (>= 100 mm) in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
+| `wind_dollar_days` | Property-value-weighted average high-wind days (\>= 20.0 m/s) in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
+| `rain_dollar_days` | Property-value-weighted average heavy rain days (\>= 25.4 mm) in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
+| `snow_dollar_days` | Property-value-weighted average heavy snow days (\>= 100 mm) in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
 | `total_dollar_days` | Property-value-weighted average compound severe weather hazard events in the season | `ghcn_daily_wide`, `stations`, `county_population`, `zillow_county_monthly` |
