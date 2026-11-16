@@ -48,7 +48,13 @@ usually takes, and what it prints when it succeeds.*
 | Source | Command | How often to run it | How long it usually takes | What it prints when it succeeds |
 |----|----|----|----|----|
 | [Zillow smoothed, seasonally adjusted values for All Homes by County](https://www.zillow.com/research/data/) | `python src/refresh_zillow.py --team comet --start 2025-11-01 --end 2027-01-01` | Monthly. To be precise, on the first day of each month | 20 seconds | E.g. "33781 rows staged, 0 inserted, 0 updated." |
-| [GHCN stations and inventory data](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily) | `python src/refresh_stations_and_inventory.py --team comet`<br>`python src/load_geocoder_api.py` | Daily | 20 seconds | E.g. "stations: 24730 staged, 0 inserted, 0 updated. ghcn_inventory: 327629 staged, 0 inserted, 0 updated. Resolving FIPS for 20 stations via Census Geocoder (20 threads)... Progress: 20 / 20 stations queried... No stations were updated." |
+| [GHCN stations and inventory data](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily) | `python src/refresh_stations_and_inventory.py --team comet`<br>`python src/load_geocoder_api.py` | Daily | 20 seconds | E.g. "Downloading https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt -> data\raw\GHCN\ghcnd-stations.txt ...
+Downloading https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-inventory.txt -> data\raw\GHCN\ghcnd-inventory.txt...
+stations: 24730 staged, 0 inserted, 0 updated.
+ghcn_inventory: 327625 staged, 1 inserted, 57 updated.
+Resolving FIPS for 20 stations via Census Geocoder (20 threads)...
+  Progress: 20 / 20 stations queried...
+No stations were updated." |
 | [GHCN daily meteorological data (2026)](https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/) | `python src/refresh_ghcn_daily.py --team comet` | Daily | 1-2 minutes | E.g. "Downloading <https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/2026.csv.gz> -\> data\raw\GHCN\\2026.csv.gz ... |
 | 1,908,863 rows staged, 1,815 inserted, 1,231 updated." |  |  |  |  |
 | [Yearly US census data by county](https://www2.census.gov/programs-surveys/popest/datasets/) | `python src/refresh_census.py --team comet` | Yearly | 5 seconds | E.g. "15,720 rows staged, 0 inserted, 0 updated." |
