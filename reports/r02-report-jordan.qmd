@@ -1,0 +1,245 @@
+---
+title: "[The client decision this report supports]"
+subtitle: "[team] · data through [newest date in the database]"
+format:
+  html:
+    embed-resources: true
+jupyter: python3
+execute:
+  echo: false
+---
+
+```{=html}
+<!--
+What goes here: your Part II report. A summary, then one section per client
+visualization, each with the same five parts in the same order. Where possible, the
+numbers come from your database through code in this file, using the queries in
+sql/queries/. If you type a number in, say where it came from. Code stays hidden
+(echo: false).
+
+Limit: 2,500 words, not counting code or tables. We stop reading at the limit.
+Render with quarto render reports/report.qmd and commit the HTML.
+Delete these notes before you tag handoff.
+-->
+```
+
+## Summary
+
+*Three sentences or fewer: the client's decision, what the evidence shows, and the main limit on it.*
+
+## \[The takeaway, as a sentence with its number\]
+
+**Client question:** *one sentence, in the client's words.*
+
+```{=html}
+<!-- Code chunk: read the query from sql/queries/, run it against your schema, and draw
+the visualization. -->
+```
+
+*What the reader should see, and the numbers behind it, each with its row unit.*
+
+**Caveat:** *one sentence: the limit that matters most for this result.*
+
+**Source:** `sql/queries/qNN-....sql`, data through \[date\].
+
+## Summer severe weather pushes property exposure up to 91 events per state, over 5x winter lows, but different regional patterns suggest that seasonal pricing should be evaluated based on state. 
+
+**Client question:** How does exposure to severe weather such as hail vary by season across target regions, and what does that mean for seasonal pricing?
+
+To answer this query, we have created a comprehensive faceted time series with an interactive dropdown and legend. Use the dropdown or double-click on a state in the legend to examine one state. View multiple states at a time by clicking on them in the legend or selecting a region from the dropdown.
+
+```{python}
+#| label: fig-seasonal-handoff
+#| fig-cap: "Events measure the number of separate severe weather events (e.g., hail, thunder, heavy rain) expected to occur in the same county as $100K of property value for a given state and season."
+
+import sys
+from pathlib import Path
+import pandas as pd
+import plotly.express as px
+
+# qmd pathfinding is weird so need to manually locate root folder comet-data-engineering so this cell can read course_db and find the SQL query.
+
+project_root = next(
+    (p for p in [Path.cwd(), *Path.cwd().parents] if (p / "src").is_dir()),
+    Path.cwd(),
+)
+sys.path.insert(0, str(project_root / "src"))
+
+from course_db import connect
+
+# read the relevant query with all the data on severe weather exposure
+query = (project_root / "sql" / "queries" / "q02-extreme-weather-variance" / "03_data_visualization.sql").read_text()
+
+with connect(team="comet") as conn:
+    cur = conn.execute(query)
+    while cur.description is None and cur.nextset():
+        pass
+    cols = [col.name for col in cur.description]
+    df = pd.DataFrame(cur.fetchall(), columns=cols)
+
+# Keep all 51 states and convert NUMERIC to floats
+hazard_cols = [
+    "hail_dollar_days",
+    "rain_dollar_days",
+    "snow_dollar_days",
+    "thunder_dollar_days",
+    "wind_dollar_days",
+    "total_dollar_days",
+]
+df[hazard_cols] = df[hazard_cols].astype(float)
+
+# Map seasons to numbers and clear labels for plotting
+month_map = {"1_Winter": "01", "2_Spring": "04", "3_Summer": "07", "4_Fall": "10"}
+season_map = {"1_Winter": "Winter", "2_Spring": "Spring", "3_Summer": "Summer", "4_Fall": "Fall"}
+hazard_labels = {
+    "hail_dollar_days": "Hail",
+    "rain_dollar_days": "Heavy Rain",
+    "snow_dollar_days": "Heavy Snow",
+    "thunder_dollar_days": "Thunder",
+    "wind_dollar_days": "High Wind",
+    "total_dollar_days": "Total",
+}
+
+REGION_MAP = {
+    # Midwest (12)
+    "Illinois": "Midwest", "Indiana": "Midwest", "Iowa": "Midwest", "Kansas": "Midwest",
+    "Michigan": "Midwest", "Minnesota": "Midwest", "Missouri": "Midwest", "Nebraska": "Midwest",
+    "North Dakota": "Midwest", "Ohio": "Midwest", "South Dakota": "Midwest", "Wisconsin": "Midwest",
+    # South (17), including Washington, DC
+    "Alabama": "South", "Arkansas": "South", "Delaware": "South", "Florida": "South",
+    "Georgia": "South", "Kentucky": "South", "Louisiana": "South", "Maryland": "South",
+    "Mississippi": "South", "North Carolina": "South", "Oklahoma": "South", "South Carolina": "South", "District of Columbia": "South",
+    "Tennessee": "South", "Texas": "South", "Virginia": "South", "West Virginia": "South",
+    # Northeast (9)
+    "Connecticut": "Northeast", "Maine": "Northeast", "Massachusetts": "Northeast",
+    "New Hampshire": "Northeast", "New Jersey": "Northeast", "New York": "Northeast",
+    "Pennsylvania": "Northeast", "Rhode Island": "Northeast", "Vermont": "Northeast",
+    # West (13)
+    "Alaska": "West", "Arizona": "West", "California": "West", "Colorado": "West",
+    "Hawaii": "West", "Idaho": "West", "Montana": "West", "Nevada": "West",
+    "New Mexico": "West", "Oregon": "West", "Utah": "West", "Washington": "West", "Wyoming": "West",
+}
+
+df["date"] = pd.to_datetime(
+    df["obs_year"].astype(str) + "-" + df["season"].map(month_map) + "-15"
+)
+df["season_label"] = df["season"].map(season_map)
+
+long_df = df.melt(
+    id_vars=["state_name", "obs_year", "season_label", "date"],
+    value_vars=hazard_cols,
+    var_name="hazard",
+    value_name="dollar_days",
+)
+long_df["hazard"] = long_df["hazard"].map(hazard_labels)
+
+# Create faceted time series across all 6 hazards: hail, rain, snow, thunder, wind, and total
+fig = px.line(
+    long_df,
+    x="date",
+    y="dollar_days",
+    color="state_name",
+    facet_col="hazard",
+    facet_col_wrap=2,
+    category_orders={"hazard": list(hazard_labels.values())},
+    hover_data={
+        "state_name": True,
+        "obs_year": True,
+        "season_label": True,
+        "dollar_days": ":.2f",
+        "date": False,
+        "hazard": False,
+    },
+    labels={
+        "dollar_days": "Events",
+        "date": "",
+        "state_name": "State",
+        "obs_year": "Year",
+        "season_label": "Season",
+    },
+)
+
+fig.update_yaxes(matches=None, showticklabels=True)
+fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+fig.update_traces(opacity=0.75, line=dict(width=1.6))
+
+# region filter and state filter dropdown
+regions = ["Midwest", "South", "Northeast", "West"]
+region_buttons = [
+    dict(
+        label="All Regions (51)",
+        method="update",
+        args=[{"visible": [True] * len(fig.data)}],
+    )
+] + [
+    dict(
+        label=f"{reg} ({sum(v == reg for v in REGION_MAP.values())})",
+        method="update",
+        args=[{"visible": [REGION_MAP.get(trace.name) == reg for trace in fig.data]}],
+    )
+    for reg in regions
+]
+
+states = sorted(long_df["state_name"].unique())
+state_buttons = [
+    dict(
+        label="All Jurisdictions (51)",
+        method="update",
+        args=[{"visible": [True] * len(fig.data)}],
+    )
+] + [
+    dict(
+        label=st,
+        method="update",
+        args=[{"visible": [trace.name == st for trace in fig.data]}],
+    )
+    for st in states
+]
+
+fig.update_layout(
+    height=880,
+    template="plotly_white",
+    title=dict(
+        text="Seasonal Severe Weather Exposure Across All 50 States & DC (2021–2025)",
+        font=dict(size=15), 
+        y=0.96
+    ),
+    margin=dict(t=125),
+    updatemenus=[
+        dict(
+            buttons=region_buttons,
+            direction="down",
+            x=0.0,
+            xanchor="left",
+            y=1.10,
+            yanchor="top",
+            showactive=True,
+        ),
+        dict(
+            buttons=state_buttons,
+            direction="down",
+            x=0.25,
+            xanchor="left",
+            y=1.10,
+            yanchor="top",
+            showactive=True,
+        ),
+    ],
+)
+
+fig.show()
+```
+
+Each line tracks one state's seasonal severe weather exposure to property, aggregated from the county level and adjusting for local property values and populations. We can see that across all 50 states and DC, property appears to be most exposed to severe weather events in the summer and least exposed in autumn or winter. The number of hail events that are expected to occur in the same county as $100K of property value peaks around spring for most states, with up to 4-7.7 events. Likewise, in terms of risk to property, heavy snow peaks around winter, with up to 15-19 events per state, and thunder peaks around summer. 
+
+There does not appear to be a common seasonal pattern for heavy rain or high wind across all regions. Nonetheless, if one selects the "South" option in the dropdown, we can see that the risk of hail to property peaks around spring among the southern states, while the risk of heavy rain becomes more prominent around summer. Southern states surge to 75–91 events in summer, largely driven by 54–62 events from thunder, before dropping below 15 Events in winter. Heavy rain risk also appears to peak around summer for the Midwest. Yet, different regional patterns suggest that seasonal pricing should vary by state. Specifically, states in the South and Midwest should probably receive higher surcharges in summer and spring, while states in the Northeast and West may deserve smaller summer surcharges with extreme weather exposure by season being more evenly spread out. 
+
+To explain the numbers, a severe weather event was counted if a meteorological measurement at a U.S. Cooperative Observer Network or U.S. Weather Bureau / National Weather Service station within a county crossed a certain threshold and passed automated quality checks. For example, if precipitation exceeded one inch of rain, that would count as one heavy rain event for that day in that county. Likewise, if wind exceeded 20 meters/second, that would constitute a heavy wind event, and if snow exceeded 100mm, that would be considered a heavy snow event. These thresholds were chosen based on [National Weather Service criteria](https://www.weather.gov/box/criteria). Multiple severe weather events of different types can occur on the same day in the same county and contribute to the totals. The reasoning is that if a building faces both hail and heavy wind, then that should be counted as a greater risk than if it were facing only hail or heavy wind. If multiple stations in the same county recorded extreme rain on the same day, that would only count as one heavy rain event. If only one station recorded heavy rain, that would still be counted as an event, so long as the measurement passed automated quality checks. Seasonal event counts for each county are weighted by estimated county property value, calculated as county population multiplied by the county's seasonal average Zillow Home Value Index (ZHVI), and divided by the estimated statewide property value, the sum of county population times ZHVI across the state. This produces a property-value-weighted average of county-level severe weather exposure for each state and season.
+
+**Caveat:** Our methodology assumes that a severe weather event recorded at any station in a county exposes all property in that county equally and weights every event type equally; in reality, certain neighborhoods might be more vulnerable to severe weather events than other neighborhoods, and specific types of severe weather may be more damaging to buildings. 
+
+**Source:** `sql/queries/q02-extreme-weather-variance/03_data_visualization.sql`, data through 2025-12-31 (complete calendar years 2021-2025).
+
+## \[The next takeaway\]
+
+*Same five parts, in the same order.*
