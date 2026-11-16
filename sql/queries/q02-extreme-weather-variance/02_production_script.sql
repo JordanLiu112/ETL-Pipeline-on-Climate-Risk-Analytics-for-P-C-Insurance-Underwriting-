@@ -1,7 +1,8 @@
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
--- Increase working memory (it'll take a few minutes to run)
+-- This will take about 2 minutes to run but is key to answering the second client query
+-- Increase working memory
 SET work_mem = '256MB';
 -- Enable parallel query workers to scan 10M rows across multiple CPU cores
 SET max_parallel_workers_per_gather = 4;
@@ -186,7 +187,12 @@ GROUP BY p.state_name, c.obs_year, c.season;
 
 CREATE INDEX IF NOT EXISTS idx_temp_val_exp ON temp_state_value_exposure (state_name, obs_year, season);
 
--- Join both temp tables
+
+-- Join both temp tables and save as a permanent table for r02_report.py
+-- One row unit: all types of severe weather exposure to people and property in a state in one season in one year
+DROP TABLE IF EXISTS comet.state_seasonal_weather_exposure;
+
+CREATE TABLE comet.state_seasonal_weather_exposure AS
 SELECT 
     pop.state_name,
     pop.obs_year,
@@ -215,3 +221,9 @@ INNER JOIN temp_state_value_exposure val
    AND pop.obs_year   = val.obs_year
    AND pop.season     = val.season
 ORDER BY pop.state_name, pop.obs_year, pop.season;
+
+ALTER TABLE comet.state_seasonal_weather_exposure
+    ADD PRIMARY KEY (state_name, obs_year, season);
+
+-- Uncomment this if you want to view the full table
+--SELECT * FROM state_seasonal_weather_exposure;

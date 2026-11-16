@@ -391,6 +391,7 @@ catastrophic episodes could be an important explanation for unusually high avera
 */
 
 -- frequency vs severity
+-- REPORT_Q01_STATES_START
 WITH flood_data AS (
     SELECT
         state,
@@ -467,6 +468,7 @@ SELECT
 FROM period_comparison
 ORDER BY damage_increase_millions DESC
 LIMIT 10;
+-- REPORT_Q01_STATES_END
 /*
 total damage = event frequency * average financial severity (average damage per event)
 ex: 
@@ -653,3 +655,60 @@ North Carolina ranked first in our original analysis, but after excluding 2016 a
 New Mexico and New York show similar patterns.
 Illinois and Florida are different, but still deserve caution.
 */
+
+-- REPORT_Q01_EPISODES_START
+-- Concentration of 2016–2025 NOAA flood and hurricane-related property damage.
+-- Each returned row is one NOAA episode ID across states and event types.
+-- If episode_id is missing, the event is kept as its own one-event group.
+-- This is a separate scope from the flood-only state comparison above.
+WITH selected_events AS (
+    SELECT
+        d.event_id,
+        d.episode_id,
+        d.state,
+        d.year,
+        d.event_type,
+        CASE
+            WHEN BTRIM(d.damage_property) ~ '^[0-9]+(\.[0-9]+)?[KMB]$'
+            THEN
+                LEFT(BTRIM(d.damage_property),
+                     LENGTH(BTRIM(d.damage_property)) - 1)::NUMERIC
+                * CASE RIGHT(BTRIM(d.damage_property), 1)
+                    WHEN 'K' THEN 1000
+                    WHEN 'M' THEN 1000000
+                    WHEN 'B' THEN 1000000000
+                  END
+            WHEN BTRIM(d.damage_property) ~ '^[0-9]+(\.[0-9]+)?$'
+            THEN BTRIM(d.damage_property)::NUMERIC
+            ELSE NULL
+        END AS damage_usd
+    FROM comet.storm_details_10yr AS d
+    WHERE d.year BETWEEN 2016 AND 2025
+      AND d.event_type IN (
+          'Flood', 'Flash Flood',
+          'Hurricane (Typhoon)', 'Tropical Storm', 'Storm Surge/Tide'
+      )
+      AND d.state NOT IN (
+          'PUERTO RICO', 'GUAM', 'AMERICAN SAMOA',
+          'VIRGIN ISLANDS', 'DISTRICT OF COLUMBIA'
+      )
+)
+SELECT
+    COALESCE('EP-' || episode_id::TEXT,
+             'EVENT-' || event_id::TEXT) AS episode_key,
+    MIN(year) AS first_year,
+    MAX(year) AS last_year,
+    COUNT(*) AS event_records,
+    COUNT(DISTINCT state) AS state_count,
+    STRING_AGG(DISTINCT state, ', ' ORDER BY state) AS states,
+    BOOL_OR(event_type IN (
+        'Hurricane (Typhoon)', 'Tropical Storm', 'Storm Surge/Tide'
+    )) AS has_tropical_record,
+    COUNT(*) FILTER (WHERE damage_usd IS NULL) AS
+        events_without_damage_estimate,
+    COALESCE(SUM(damage_usd), 0) AS damage_usd
+FROM selected_events
+GROUP BY COALESCE('EP-' || episode_id::TEXT,
+                  'EVENT-' || event_id::TEXT)
+ORDER BY damage_usd DESC, episode_key;
+-- REPORT_Q01_EPISODES_END

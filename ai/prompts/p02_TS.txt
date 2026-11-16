@@ -1,0 +1,163 @@
+User Prompt: Help me construct an interactive faceted time series with all 50 states being a line and the facets being hail, rain, snow, thunder, wind, and total
+Response: Because your YAML header specifies jupyter: python3 and format: html with embed-resources: true, the chart chunk needs to be a {python} block using plotly. Unlike ipywidgets or Shiny, plotly compiles its dropdown menu, hover tooltips, and legend toggles directly into standalone HTML so everything stays interactive inside a self-contained file.
+
+1. Ensure sql/queries/seasonal_handoff.sql Exists
+This queries your pre-aggregated summary table (comet.state_seasonal_weather_exposure), so it runs in milliseconds each time you render the .qmd:
+
+SQL
+SELECT
+    state_name,
+    obs_year,
+    season,
+    hail_dollar_days,
+    rain_dollar_days,
+    snow_dollar_days,
+    thunder_dollar_days,
+    wind_dollar_days,
+    total_dollar_days
+FROM comet.state_seasonal_weather_exposure
+ORDER BY state_name, obs_year, season;
+2. {python} Chunk for Your .qmd
+Make sure plotly and pandas are installed in your Python environment (pip install plotly pandas), then paste this chunk where the .qmd template expects the visualization:
+
+Markdown
+```{python}
+#| label: fig-seasonal-handoff
+#| fig-cap: "Seasonal property-weighted severe weather exposure across all 50 states (2021–2025). Use the dropdown to isolate a state across all hazards, or click legend entries to compare multiple states."
+
+import sys
+from pathlib import Path
+import pandas as pd
+import plotly.express as px
+
+# Locate project root so Python can import src/course_db.py and read sql/queries/
+project_root = next(
+    (p for p in [Path.cwd(), *Path.cwd().parents] if (p / "src").is_dir()),
+    Path.cwd(),
+)
+sys.path.insert(0, str(project_root / "src"))
+
+from course_db import connect
+
+# 1. Read the SQL query from sql/queries/ and run it against your schema
+query = (project_root / "sql" / "queries" / "seasonal_handoff.sql").read_text()
+
+with connect(team="comet") as conn:
+    cur = conn.execute(query)
+    cols = [col.name for col in cur.description]
+    df = pd.DataFrame(cur.fetchall(), columns=cols)
+
+# Keep the 50 states and convert PostgreSQL NUMERIC columns to float
+df = df[df["state_name"] != "District of Columbia"].copy()
+hazard_cols = [
+    "hail_dollar_days",
+    "rain_dollar_days",
+    "snow_dollar_days",
+    "thunder_dollar_days",
+    "wind_dollar_days",
+    "total_dollar_days",
+]
+df[hazard_cols] = df[hazard_cols].astype(float)
+
+# 2. Map seasons to midpoint dates and reshape into long format for faceting
+month_map = {"1_Winter": "01", "2_Spring": "04", "3_Summer": "07", "4_Fall": "10"}
+season_map = {"1_Winter": "Winter", "2_Spring": "Spring", "3_Summer": "Summer", "4_Fall": "Fall"}
+hazard_labels = {
+    "hail_dollar_days": "Hail",
+    "rain_dollar_days": "Heavy Rain",
+    "snow_dollar_days": "Heavy Snow",
+    "thunder_dollar_days": "Thunder",
+    "wind_dollar_days": "High Wind",
+    "total_dollar_days": "Total",
+}
+
+df["date"] = pd.to_datetime(
+    df["obs_year"].astype(str) + "-" + df["season"].map(month_map) + "-15"
+)
+df["season_label"] = df["season"].map(season_map)
+
+long_df = df.melt(
+    id_vars=["state_name", "obs_year", "season_label", "date"],
+    value_vars=hazard_cols,
+    var_name="hazard",
+    value_name="dollar_days",
+)
+long_df["hazard"] = long_df["hazard"].map(hazard_labels)
+
+# 3. Build faceted time series across all 6 hazards
+fig = px.line(
+    long_df,
+    x="date",
+    y="dollar_days",
+    color="state_name",
+    facet_col="hazard",
+    facet_col_wrap=2,
+    category_orders={"hazard": list(hazard_labels.values())},
+    hover_data={
+        "state_name": True,
+        "obs_year": True,
+        "season_label": True,
+        "dollar_days": ":.2f",
+        "date": False,
+        "hazard": False,
+    },
+    labels={
+        "dollar_days": "Dollar-Days",
+        "date": "",
+        "state_name": "State",
+        "obs_year": "Year",
+        "season_label": "Season",
+    },
+)
+
+# Allow each hazard panel to use its own y-axis scale and clean facet headers
+fig.update_yaxes(matches=None, showticklabels=True)
+fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+fig.update_traces(opacity=0.65, line=dict(width=1.4))
+
+# 4. Add an interactive state-selector dropdown above the figure
+states = sorted(long_df["state_name"].unique())
+buttons = [
+    dict(
+        label="All 50 States",
+        method="update",
+        args=[{"visible": [True] * len(fig.data)}],
+    )
+] + [
+    dict(
+        label=st,
+        method="update",
+        args=[{"visible": [trace.name == st for trace in fig.data]}],
+    )
+    for st in states
+]
+
+fig.update_layout(
+    height=860,
+    template="plotly_white",
+    title=dict(
+        text="Seasonal Severe Weather Exposure Across All 50 States (2021–2025)",
+        y=0.98,
+    ),
+    margin=dict(t=110),
+    updatemenus=[
+        dict(
+            buttons=buttons,
+            direction="down",
+            x=0.0,
+            xanchor="left",
+            y=1.08,
+            yanchor="top",
+            showactive=True,
+        )
+    ],
+)
+
+fig.show()
+```
+Interactive Controls in the Rendered HTML
+State dropdown (top-left): Pick any state (e.g., Texas, Florida, Colorado) to isolate its curve across all six hazard facets simultaneously, or switch back to All 50 States.
+
+Multi-state comparison via legend: After selecting one state in the dropdown, click additional states in the right-hand legend to layer 2–3 states side by side (or double-click any state in the legend directly from the full 50-state view).
+
+Hover tooltips: Hovering over any peak displays the exact state, year, season, and property-weighted dollar_days value.

@@ -15,6 +15,7 @@ The dry runs will also download a new csv.gz unless --skip-download is added to 
     python src/refresh_ghcn_daily.py --team comet --dry-run
     python src/refresh_ghcn_daily.py --team comet --dry-run --skip-download
     python src/refresh_ghcn_daily.py --team comet --start 2026-11-01 --end 2026-12-01 --dry-run
+    python src/refresh_ghcn_daily.py --team comet --start 2026-11-01 --end 2026-12-01 --dry-run --skip-download
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from course_db import connect
 
 TEAM = "comet"
 SOURCE_URL = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/2026.csv.gz"
+SOURCE = "GHCN Daily Meteorological Data"
 DATA_DIR = Path("data/raw/GHCN")
 LOCAL_FILE = DATA_DIR / "2026.csv.gz"
 
@@ -231,7 +233,7 @@ def log_run(conn: psycopg.Connection, staged: int, inserted: int, updated: int) 
         INSERT INTO ingestion_runs (source, rows_staged, rows_inserted, rows_updated)
         VALUES (%s, %s, %s, %s)
         """,
-        (SOURCE_URL, staged, inserted, updated),
+        (SOURCE, staged, inserted, updated),
     )
 
 
