@@ -196,3 +196,38 @@ CREATE TABLE IF NOT EXISTS county_population (
     PRIMARY KEY (fips, obs_year)
 );
 -- 15720 rows
+
+-- ---------------------------------------------------------------------------------------
+-- Tables for q04 (storm damage against fatalities, per capita)
+-- ---------------------------------------------------------------------------------------
+
+-- Row unit: one county in one ACS 5-year release (acs_year is the last year of the
+-- five-year period, e.g. 2024 = 2020-2024). Loaded by src/load_acs.py.
+CREATE TABLE IF NOT EXISTS acs_county (
+    fips                  VARCHAR(5) NOT NULL CHECK (fips ~ '^[0-9]{5}$'),
+    acs_year              INTEGER NOT NULL CHECK (acs_year >= 2009),
+    population            INTEGER NOT NULL CHECK (population >= 0),   -- B01003_001
+    population_moe        INTEGER,                                     -- NULL when Census publishes none
+    median_home_value     INTEGER CHECK (median_home_value > 0),       -- B25077_001, dollars; NULL when suppressed
+    median_home_value_moe INTEGER,
+    PRIMARY KEY (fips, acs_year)
+);
+-- about 3,220 rows per year
+
+-- Row unit: one NWS public forecast zone and one county it covers, in one version of the
+-- zone-county file. A zone can cover several counties, and a county several zones. Used
+-- to place Storm Events recorded by zone (cz_type = 'Z') in counties: match each event to
+-- the newest vintage on or before its date (the oldest vintage for earlier events).
+-- Loaded by src/load_nws_zones.py.
+CREATE TABLE IF NOT EXISTS nws_zone_county (
+    vintage     DATE NOT NULL,            -- date the file took effect, e.g. 2026-04-16
+    state_abbr  CHAR(2) NOT NULL,
+    state_fips  CHAR(2) NOT NULL CHECK (state_fips ~ '^[0-9]{2}$'),  -- the ZONE's state, which can differ from the county's
+    zone        INTEGER NOT NULL CHECK (zone BETWEEN 0 AND 999),
+    zone_name   TEXT NOT NULL,
+    cwa         TEXT,                     -- NWS office responsible for the zone
+    fips        VARCHAR(5) NOT NULL CHECK (fips ~ '^[0-9]{5}$'),
+    county_name TEXT NOT NULL,
+    PRIMARY KEY (vintage, state_fips, zone, fips)
+);
+-- about 4,850 rows per vintage; 7 vintages (March 2022 to April 2026)

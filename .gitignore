@@ -21,3 +21,5 @@ __pycache__/
 
 # Ignore raw GHCN datasets
 data/raw/GHCN/
+# ACS bulk files (about 150 MB); src/load_acs.py downloads them again
+data/raw/ACS/
