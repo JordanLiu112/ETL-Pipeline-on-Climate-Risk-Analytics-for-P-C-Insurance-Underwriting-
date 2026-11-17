@@ -9,7 +9,7 @@ editor_options: markdown: wrap: 72 ---
 ## Document header
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Document name** | TS\_[team]\_[system], e.g. TS_dasher_storm-exposure |
 | **Authors** |  |
 | **Created on** |  |
@@ -35,7 +35,7 @@ editor_options: markdown: wrap: 72 ---
 > Every file a receiver needs to run or change the system.
 
 | Object | Type | Description |
-|------------------------|------------------------|------------------------|
+|----|----|----|
 | `sql/schema.sql` | SQL script | Creates every table, key, and constraint |
 | `src/refresh.py` | Program | Inbound interface: pulls new data and appends it safely |
 | `src/report.py` | Program | Client report that takes parameters |
@@ -55,13 +55,64 @@ editor_options: markdown: wrap: 72 ---
 
 ``` mermaid
 flowchart LR
-    S[Source files or APIs] --> R[data/raw/]
-    R --> T[(Staging table)]
-    T --> V{Validation checks}
-    V -- pass --> D[(Trusted tables)]
-    V -- fail --> X[Stop and roll back]
-    D --> Q[sql/queries/]
-    D --> P[reports/]
+    subgraph Sources["1. External Sources & Raw Files (data/raw/)"]
+        S1["NOAA GHCN-Daily\n(ghcnd-stations.txt, ghcnd-inventory.txt,\n2021–2026 .csv.gz)"]
+        S2["U.S. Census Geocoder API\n(geocoding.geo.census.gov)"]
+        S3["NOAA Storm Events\n(Details, Fatalities, Locations\n1966–2025 .csv.gz)"]
+        S4["Zillow ZHVI & Census Pop\n(County_zhvi_*.csv,\nco-est2025-alldata.csv)"]
+        S5["Census ACS 5-Yr & NWS GIS\n(acsdt5y*.dat, bp*.dbx)"]
+    end
+
+    subgraph Ingest["2. Initial Loaders & Incremental Refresh Scripts"]
+        L1["load_stations_and_inventory.py\n& refresh_stations_and_inventory.py"]
+        L2["load_geocoder_api.py\n(20-thread lat/lon -> FIPS)"]
+        L3["load_ghcn_daily_2.py (2021–2026)\n& refresh_ghcn_daily.py (2026)"]
+        L4["load_csv.py & refresh_NOAA.py\n(10yr + optional 60yr details)"]
+        L5["load_zillow.py & refresh_zillow.py\n(Melt monthly dates -> long)"]
+        L6["load_census.py & refresh_census.py\n(Melt POPESTIMATE -> long)"]
+        L7["load_acs.py & load_nws_zones.py\n(Download & stage counties/zones)"]
+        STG[("Staging & Temp Tables\n(ghcn_daily_5yrs, stage_ghcn_long/wide,\nstage_stations/inventory, stage_noaa_*,\nstage_zillow/county_population/acs)")]
+    end
+
+    subgraph Validate["3. Validation & Integrity Gate"]
+        V{"Staging Checks & Constraints\n(Duplicate/NULL keys, valid FIPS,\ntmax >= tmin, prcp/snow >= 0,\nforeign key & year/range checks)"}
+        ERR["Stop & Roll Back\n(All-or-nothing transaction)"]
+    end
+
+    subgraph Trusted["4. Trusted PostgreSQL Schema (comet)"]
+        T1[("stations & ghcn_inventory")]
+        T2[("ghcn_daily_wide\n(Partitioned 2021–2026)")]
+        T3[("storm_details_60yr / 10yr,\nstorm_fatalities_10yr,\nstorm_locations_10yr")]
+        T4[("zillow_county_monthly &\ncounty_population")]
+        T5[("acs_county &\nnws_zone_county")]
+        T6[("state_seasonal_weather_exposure\n(02_production_script.sql)")]
+        RUN[("ingestion_runs\n(Audit log)")]
+    end
+
+    subgraph Client["5. Analytical Queries & Client Reports"]
+        Q1["q01-flood-property-damage.sql\n& report_noaa.py\n(2016–2020 vs 2021–2025 floods)"]
+        Q2["02_production_script.sql\n& r02-report-exposure.py\n(Seasonal hazard & pricing index)"]
+        Q3["q03-billion-dollar-events-by-decade.sql\n(1960s–2020s $1B+ storm trends)"]
+        Q4["q04-damage-vs-fatalities-by-hazard.sql\n(Under-counted property damage)"]
+    end
+
+    S1 --> L1 & L3 --> STG
+    S3 --> L4 --> STG
+    S4 --> L5 & L6 --> STG
+    S5 --> L7 --> STG
+
+    STG -->|"01_transform_ghcn_wide.sql\n& ON CONFLICT UPSERT"| V
+    V -->|"Fail"| ERR
+    V -->|"Pass"| T1 & T2 & T3 & T4 & T5
+    V -->|"Pass"| RUN
+
+    T1 <-->|"Resolve NULL FIPS"| L2
+    S2 --> L2
+
+    T3 --> Q1
+    T1 & T2 & T4 --> T6 --> Q2
+    T3 --> Q3
+    T3 & T5 --> Q4
 ```
 
 ## ER diagram
@@ -70,15 +121,31 @@ flowchart LR
 
 ``` mermaid
 erDiagram
-    STATIONS ||--o{ OBSERVATIONS : "has"
+    STATIONS ||--o{ GHCN_INVENTORY : "has inventory"
+    STATIONS ||--o{ OBSERVATIONS : "records"
+    STATIONS ||--o{ GHCN_DAILY_WIDE : "records"
+    STORM_DETAILS_10YR ||--o{ STORM_FATALITIES_10YR : "has fatalities"
+    STORM_DETAILS_10YR ||--o{ STORM_LOCATIONS_10YR : "has locations"
+
     STATIONS {
         text station_id PK
         text name
         char state
-        float lat
-        float lon
+        varchar fips
+        double_precision lat
+        double_precision lon
         numeric elevation
     }
+
+    GHCN_INVENTORY {
+        text station_id PK, FK
+        text element PK
+        double_precision lat
+        double_precision lon
+        integer first_year
+        integer last_year
+    }
+
     OBSERVATIONS {
         bigint obs_id PK
         text station_id FK
@@ -86,6 +153,232 @@ erDiagram
         numeric tmax
         numeric tmin
         numeric precip
+    }
+
+    GHCN_DAILY_WIDE {
+        varchar station_id PK, FK
+        date obs_date PK
+        integer tmax
+        integer tmin
+        integer prcp
+        integer snow
+        integer wt03
+        integer wt05
+        integer wsf5
+    }
+
+    GHCN_DAILY_5YRS {
+        varchar station_id PK
+        date obs_date PK
+        varchar element PK
+        integer value
+        varchar m_flag
+        varchar q_flag
+        varchar s_flag
+        varchar obs_time
+    }
+
+    STATE_SEASONAL_WEATHER_EXPOSURE {
+        text state_name PK
+        integer obs_year PK
+        text season PK
+        bigint total_state_population
+        numeric hail_person_days
+        numeric thunder_person_days
+        numeric wind_person_days
+        numeric rain_person_days
+        numeric snow_person_days
+        numeric total_person_days
+        numeric hail_dollar_days
+        numeric thunder_dollar_days
+        numeric wind_dollar_days
+        numeric rain_dollar_days
+        numeric snow_dollar_days
+        numeric total_dollar_days
+    }
+
+    STORM_DETAILS_60YR {
+        bigint event_id PK
+        bigint episode_id
+        integer begin_yearmonth
+        integer begin_day
+        text begin_time
+        integer end_yearmonth
+        integer end_day
+        text end_time
+        text state
+        text state_fips
+        integer year
+        text month_name
+        text event_type
+        text cz_type
+        text cz_fips
+        text cz_name
+        text wfo
+        text begin_date_time
+        text cz_timezone
+        text end_date_time
+        integer injuries_direct
+        integer injuries_indirect
+        integer deaths_direct
+        integer deaths_indirect
+        text damage_property
+        text damage_crops
+        text source
+        text magnitude
+        text magnitude_type
+        text flood_cause
+        text category
+        text tor_f_scale
+        text tor_length
+        text tor_width
+        text tor_other_wfo
+        text tor_other_cz_state
+        text tor_other_cz_fips
+        text tor_other_cz_name
+        text begin_range
+        text begin_azimuth
+        text begin_location
+        text end_range
+        text end_azimuth
+        text end_location
+        double_precision begin_lat
+        double_precision begin_lon
+        double_precision end_lat
+        double_precision end_lon
+        text episode_narrative
+        text event_narrative
+        text data_source
+    }
+
+    STORM_DETAILS_10YR {
+        bigint event_id PK
+        bigint episode_id
+        integer begin_yearmonth
+        integer begin_day
+        text begin_time
+        integer end_yearmonth
+        integer end_day
+        text end_time
+        text state
+        text state_fips
+        integer year
+        text month_name
+        text event_type
+        text cz_type
+        text cz_fips
+        text cz_name
+        text wfo
+        text begin_date_time
+        text cz_timezone
+        text end_date_time
+        integer injuries_direct
+        integer injuries_indirect
+        integer deaths_direct
+        integer deaths_indirect
+        text damage_property
+        text damage_crops
+        text source
+        text magnitude
+        text magnitude_type
+        text flood_cause
+        text category
+        text tor_f_scale
+        text tor_length
+        text tor_width
+        text tor_other_wfo
+        text tor_other_cz_state
+        text tor_other_cz_fips
+        text tor_other_cz_name
+        text begin_range
+        text begin_azimuth
+        text begin_location
+        text end_range
+        text end_azimuth
+        text end_location
+        double_precision begin_lat
+        double_precision begin_lon
+        double_precision end_lat
+        double_precision end_lon
+        text episode_narrative
+        text event_narrative
+        text data_source
+    }
+
+    STORM_FATALITIES_10YR {
+        bigint fatality_id PK
+        bigint event_id FK
+        integer fat_yearmonth
+        integer fat_day
+        text fat_time
+        text fatality_type
+        text fatality_date
+        integer fatality_age
+        text fatality_sex
+        text fatality_location
+        integer event_yearmonth
+    }
+
+    STORM_LOCATIONS_10YR {
+        bigint event_id PK, FK
+        integer location_index PK
+        integer yearmonth
+        bigint episode_id
+        numeric range
+        text azimuth
+        text location
+        double_precision latitude
+        double_precision longitude
+        text lat2
+        text lon2
+    }
+
+    ZILLOW_COUNTY_MONTHLY {
+        integer region_id PK
+        date obs_date PK
+        varchar fips
+        text region_name
+        char state
+        text metro
+        integer size_rank
+        numeric zhvi
+    }
+
+    COUNTY_POPULATION {
+        varchar fips PK
+        integer obs_year PK
+        text state_name
+        text county_name
+        integer population
+    }
+
+    ACS_COUNTY {
+        varchar fips PK
+        integer acs_year PK
+        integer population
+        integer population_moe
+        integer median_home_value
+        integer median_home_value_moe
+    }
+
+    NWS_ZONE_COUNTY {
+        date vintage PK
+        char state_fips PK
+        integer zone PK
+        varchar fips PK
+        char state_abbr
+        text zone_name
+        text cwa
+        text county_name
+    }
+
+    INGESTION_RUNS {
+        bigint run_id PK
+        timestamptz started_at
+        text source
+        integer rows_staged
+        integer rows_inserted
+        integer rows_updated
     }
 ```
 
@@ -99,7 +392,7 @@ erDiagram
 > Every source the system loads, plus anything else it needs to run.
 
 | Source | Where it comes from | Access and terms | Updates | Tables it feeds |
-|---------------|---------------|---------------|---------------|---------------|
+|----|----|----|----|----|
 | GHCN-Daily (example) | NOAA NCEI, <https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily> | Public; no account needed | Daily, with late corrections | `stations`, `observations` |
 
 - *(example)* Python 3.13 and the packages in `requirements.txt`; the course server `mads_f26`.
@@ -107,7 +400,7 @@ erDiagram
 ## Roles and authorizations
 
 | Role | Who holds it | Can do |
-|------------------------|------------------------|------------------------|
+|----|----|----|
 | `<team>_write` | The builders until Nov 23, then the receivers | Create and change tables in the team schema |
 | `<team>_read` | The builders after Nov 23, and the TA | Read the team schema |
 
@@ -130,14 +423,14 @@ erDiagram
 > One section per table.
 
 |                   |                                                        |
-|------------------------------------|------------------------------------|
+|-------------------|--------------------------------------------------------|
 | **Description**   | U.S. weather stations from the GHCN-Daily station list |
 | **Row unit**      | One weather station                                    |
 | **Primary key**   | `station_id`                                           |
 | **Referenced by** | `observations.station_id`                              |
 
 | Field | Description | Data source | Data type | Key | Units |
-|------------|------------|------------|------------|------------|------------|
+|----|----|----|----|----|----|
 | `station_id` | GHCN station ID, e.g. `USW00094823` | GHCN station list | TEXT | X |  |
 | `name` | Station name | GHCN station list | TEXT |  |  |
 | `state` | Two-letter state code; can be missing | GHCN station list | CHAR(2) |  |  |
@@ -150,7 +443,7 @@ erDiagram
 > One section per program.
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls new observations and appends them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -168,7 +461,7 @@ erDiagram
 ## Program: `src/refresh_zillow.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls new monthly Zillow All Homes by County data and appends them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -186,7 +479,7 @@ erDiagram
 ## Program: `src/refresh_stations_and_inventory.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls new daily GHCN station and inventory data and upserts them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -204,7 +497,7 @@ erDiagram
 ## Program: `src/refresh_census.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Pulls yearly US Census county population estimates and upserts them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -224,7 +517,7 @@ erDiagram
 > Note: This script refreshes the wide-format table `ghcn_daily_wide`, not the long-format table `ghcn_daily_5yrs`.
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Downloads 2026 daily GHCN weather observations, pivots them to wide format, and upserts them safely into `ghcn_daily_wide` |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
@@ -242,7 +535,7 @@ erDiagram
 ## Program: `src/load_zillow.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of monthly Zillow All Homes by County data from 2021 onward |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load (superseded by `src/refresh_zillow.py`) |
@@ -258,7 +551,7 @@ erDiagram
 ## Program: `src/load_census.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of 2021–2025 US Census county population estimates into `comet.county_population` |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load (superseded by `src/refresh_census.py`) |
@@ -274,7 +567,7 @@ erDiagram
 ## Program: `src/load_geocoder_api.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Matches 5-digit county FIPS codes to the latitude and longitude of weather stations in `comet.stations` via the U.S. Census Geocoder API |
 | **Type** | Python script (API update) |
 | **Status** | Initial load and refresh |
@@ -290,7 +583,7 @@ erDiagram
 ## Program: `src/load_ghcn_daily.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of filtered GHCN daily weather observations from local CSV and CSV.GZ files into `ghcn_daily_5yrs` |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load |
@@ -306,11 +599,11 @@ erDiagram
 ## Program: `src/load_stations_and_inventory.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Description** | Performs a full truncate-and-load of `USW` and `USC` station metadata and inventory records into `stations` and `ghcn_inventory` |
 | **Type** | Python script (extract, transform, load) |
 | **Status** | Initial load (superseded by `src/refresh_stations_inventory.py`) |
-| **Parameters** | None (uses hardcoded `comet` schema and fixed-width `.txt` files in `data/raw/GHCN`) |
+| **Parameters** | None (uses hardcoded `comet` schema and `.txt` files in `data/raw/GHCN`) |
 | **Output** | Prints rows loaded into `stations` and rows loaded into `ghcn_inventory` |
 
 **Pseudocode**
@@ -324,7 +617,7 @@ erDiagram
 > One section per client query.
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Client question** | Which Pennsylvania stations reported rain on the most days in September 2025? |
 | **Row unit** | One station |
 | **Test** | `sql/tests/t01-rainy-days-match.sql` |
@@ -340,7 +633,7 @@ erDiagram
 > Note: This script is a table transformation that helps answer client query 2. It pivots the raw long-format data from `ghcn_daily_5yrs` into the wide-format `ghcn_daily_wide` table (2021–2026) and truncates `ghcn_daily_5yrs` to save storage. Run this script to build `ghcn_daily_wide` before running `refresh_ghcn_daily.py`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Client question** | How does severe weather exposure (e.g., hail) vary by season across targeted regions, and what are the implications for seasonal asset pricing? |
 | **Row unit** | One station on one day |
 | **Test** | None |
@@ -360,13 +653,13 @@ erDiagram
 ## Queries: `02_production_script.sql`, `03_data_visualization.sql`
 
 |  |  |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Client question** | How does severe weather exposure (e.g., hail) vary by season across targeted regions, and what are the implications for seasonal asset pricing? |
 | **Row unit** | One state in one season of one year (2021–2025) |
 | **Test** | None |
 
 | Field | Description | Source |
-|-------------------|------------------------------------|-------------------|
+|----|----|----|
 | `state_name` | State name | `county_population` |
 | `obs_year` | Observation year (2021–2025) | `ghcn_daily_wide`, `county_population`, `zillow_county_monthly` |
 | `season` | Season (Winter, Spring, Summer, Fall) | `ghcn_daily_wide`, `zillow_county_monthly` |

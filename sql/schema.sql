@@ -152,8 +152,9 @@ CREATE TABLE IF NOT EXISTS ghcn_daily_5yrs (
     obs_time VARCHAR(4),
     PRIMARY KEY (station_id, obs_date, element)
 );
--- primary key is dropped during initial raw data loading (~50M rows) for speed and rebuilt immediately after
--- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~14M rows) and truncates long table
+-- Primary key is dropped during initial raw data loading (~50M rows) for speed and rebuilt immediately afterwards
+-- station_id is not a foreign key here to speed up the initial load, but gets added as a foreign key to the transformed wide table later.
+-- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~14M rows) and truncates the long table
 
 -- Row unit: Zillow Home Value Index (ZHVI) for all homes in one county for one month (long format)
 CREATE TABLE IF NOT EXISTS zillow_county_monthly (
