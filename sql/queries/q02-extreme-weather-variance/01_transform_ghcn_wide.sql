@@ -1,3 +1,11 @@
+-- Question:   How does severe weather exposure (e.g., hail) vary by season across targeted regions, 
+--             and what are the implications for seasonal asset pricing?
+-- Client use: for property claims workforce planning and seasonal rates adjustment
+-- Row unit:   one station on one day with all meteorological measurements (wide table)
+-- Excludes:   M-, Q-, and S-flags, observation times, non-target elements (e.g. sand), non-target stations (e.g. volunteer rain gauges)
+-- Test:       sql/tests/t02_load_ghcn.sql
+
+
 -- Implementation of wide table for GHCN daily meteorological data at USW and USC stations (2021-2026)
 -- Raw GHCN daily meteorological data is stored in a long table (ghcn_daily_5yrs) with ~50 million rows
 -- a wide table drops 75% of the rows and is much easier to query, but takes ~10 minutes to create

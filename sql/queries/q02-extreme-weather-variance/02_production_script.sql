@@ -1,3 +1,11 @@
+-- Question:   How does severe weather exposure (e.g., hail) vary by season across targeted regions, 
+--             and what are the implications for seasonal asset pricing?
+-- Client use: for property claims workforce planning and seasonal rates adjustment
+-- Row unit:   one state in one season of one year (2021–2025) with all types of severe weather exposure
+-- Excludes:   precise duration of severe weather event and the exact heighborhoods or buildings affected by the event
+-- Test:       sql/tests/t02-refresh-ghcn-wide.sql
+
+
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 

@@ -198,6 +198,73 @@ CREATE TABLE IF NOT EXISTS county_population (
 -- 15720 rows
 
 -- ---------------------------------------------------------------------------------------
+-- Tables for q02 (extreme weather variance & seasonal exposure)
+-- ---------------------------------------------------------------------------------------
+
+-- Row unit: one station on one day with all meteorological measurements (wide table).
+-- Partitioned by year on obs_date; populated by sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql
+-- and refreshed for 2026 by src/refresh_ghcn_wide.py.
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide (
+    station_id VARCHAR(11) NOT NULL,
+    obs_date   DATE NOT NULL,
+    tmax       INTEGER,
+    tmin       INTEGER,
+    prcp       INTEGER,
+    snow       INTEGER,
+    wt03       INTEGER,
+    wt05       INTEGER,
+    wsf5       INTEGER,
+    PRIMARY KEY (station_id, obs_date),
+    CONSTRAINT fk_ghcn_wide_station
+        FOREIGN KEY (station_id)
+        REFERENCES stations(station_id)
+        ON DELETE CASCADE
+) PARTITION BY RANGE (obs_date);
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2021 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2021-01-01') TO ('2022-01-01');
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2022 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2022-01-01') TO ('2023-01-01');
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2023 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2023-01-01') TO ('2024-01-01');
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2024 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2025 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+
+CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2026 PARTITION OF ghcn_daily_wide
+    FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+
+CREATE INDEX IF NOT EXISTS idx_ghcn_wide_obs_date
+    ON ghcn_daily_wide (obs_date);
+
+-- Row unit: all types of severe weather exposure to people and property in one state in one season of one year (2021-2025).
+-- Populated by sql/q02-extreme-weather-variance/02_production_script.sql.
+CREATE TABLE IF NOT EXISTS state_seasonal_weather_exposure (
+    state_name             TEXT NOT NULL,
+    obs_year               INTEGER NOT NULL,
+    season                 TEXT NOT NULL,
+    total_state_population BIGINT,
+    hail_person_days       NUMERIC,
+    thunder_person_days    NUMERIC,
+    wind_person_days       NUMERIC,
+    rain_person_days       NUMERIC,
+    snow_person_days       NUMERIC,
+    total_person_days      NUMERIC,
+    hail_dollar_days       NUMERIC,
+    thunder_dollar_days    NUMERIC,
+    wind_dollar_days       NUMERIC,
+    rain_dollar_days       NUMERIC,
+    snow_dollar_days       NUMERIC,
+    total_dollar_days      NUMERIC,
+    PRIMARY KEY (state_name, obs_year, season)
+);
+
+-- ---------------------------------------------------------------------------------------
 -- Tables for q04 (storm damage against fatalities, per capita)
 -- ---------------------------------------------------------------------------------------
 
