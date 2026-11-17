@@ -12,15 +12,17 @@
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
--- Row unit: one US NWS or Co-op weather station with its metadata, like longitude and latitude
+-- Row unit: one US NWS or Co-op weather station with its metadata, like longitude, latitude, and county FIPS
 CREATE TABLE IF NOT EXISTS stations (
   station_id TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
   state      CHAR(2) CHECK (state ~ '^[A-Z]{2}$'),
+  fips       VARCHAR(5) CHECK (fips ~ '^[0-9]{5}$'),
   lat        DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN -90 AND 90),
   lon        DOUBLE PRECISION NOT NULL CHECK (lon BETWEEN -180 AND 180),
   elevation  NUMERIC(7, 2)                       -- meters
 );
+CREATE INDEX IF NOT EXISTS idx_stations_fips ON stations (fips);
 -- 24,730 rows
 
 -- Row unit: one station and one meteorological variable, with the years of data available for that variable at that station
@@ -33,21 +35,9 @@ CREATE TABLE IF NOT EXISTS ghcn_inventory (
   last_year  INTEGER CHECK (last_year >= 1750),
   PRIMARY KEY (station_id, element),
   CHECK (last_year >= first_year),
-  FOREIGN KEY (station_id) REFERENCES stations(station_id) ON DELETE CASCADE
+  FOREIGN KEY (station_id) REFERENCES stations(station_id)
 );
 -- 327,629 rows
-
--- Row unit: one station on one date.
-CREATE TABLE IF NOT EXISTS observations (
-  obs_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  station_id TEXT NOT NULL REFERENCES stations (station_id),
-  date       DATE NOT NULL,
-  tmax       NUMERIC,                            -- degrees C
-  tmin       NUMERIC,                            -- degrees C
-  precip     NUMERIC CHECK (precip >= 0),        -- millimeters
-  CHECK (tmax IS NULL OR tmin IS NULL OR tmax >= tmin),
-  UNIQUE (station_id, date)
-);
 
 -- Row unit: one run of src/refresh.py.
 CREATE TABLE IF NOT EXISTS ingestion_runs (
@@ -57,14 +47,6 @@ CREATE TABLE IF NOT EXISTS ingestion_runs (
   rows_staged   INTEGER NOT NULL,
   rows_inserted INTEGER NOT NULL,
   rows_updated  INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS pittsburgh_oct (
-  station_id TEXT,
-  date       DATE,
-  tmax       NUMERIC,
-  tmin       NUMERIC,
-  precip     NUMERIC
 );
 
 -- Event details data from the NOAA Storm Events Database, 1950-2026. Row unit: one storm event.
@@ -133,7 +115,7 @@ CREATE TABLE IF NOT EXISTS storm_fatalities_10yr (
     fat_day INTEGER,
     fat_time TEXT,
     fatality_id BIGINT PRIMARY KEY,
-    event_id BIGINT,
+    event_id BIGINT NOT NULL REFERENCES storm_details_10yr(event_id),
     fatality_type TEXT,
     fatality_date TEXT,
     fatality_age INTEGER,
@@ -146,7 +128,7 @@ CREATE TABLE IF NOT EXISTS storm_fatalities_10yr (
 CREATE TABLE IF NOT EXISTS storm_locations_10yr (
     yearmonth INTEGER,
     episode_id BIGINT,
-    event_id BIGINT,
+    event_id BIGINT NOT NULL REFERENCES storm_details_10yr(event_id),
     location_index INTEGER,
     "range" NUMERIC,
     azimuth TEXT,
@@ -165,12 +147,13 @@ CREATE TABLE IF NOT EXISTS ghcn_daily_5yrs (
     element VARCHAR(4) NOT NULL,
     value INTEGER NOT NULL,
     m_flag VARCHAR(1),
-    q_flag VARCHAR(1),
+    q_flag VARCHAR(1) CHECK (q_flag IS NULL),
     s_flag VARCHAR(1),
-    obs_time VARCHAR(4)
+    obs_time VARCHAR(4),
+    PRIMARY KEY (station_id, obs_date, element)
 );
--- station_id is not a foreign key in the initial raw data loading (~50M rows) to save time but is transformed later
--- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~14M rows), adds foreign key reference to stations table, and drops long table
+-- primary key is dropped during initial raw data loading (~50M rows) for speed and rebuilt immediately after
+-- sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql transforms ghcn_daily_5yrs into a wide table (~14M rows) and truncates long table
 
 -- Row unit: Zillow Home Value Index (ZHVI) for all homes in one county for one month (long format)
 CREATE TABLE IF NOT EXISTS zillow_county_monthly (
@@ -201,24 +184,22 @@ CREATE TABLE IF NOT EXISTS county_population (
 -- Tables for q02 (extreme weather variance & seasonal exposure)
 -- ---------------------------------------------------------------------------------------
 
--- Row unit: one station on one day with all meteorological measurements (wide table).
--- Partitioned by year on obs_date; populated by sql/q02-extreme-weather-variance/01_transform_ghcn_wide.sql
--- and refreshed for 2026 by src/refresh_ghcn_wide.py.
+-- Row unit: one station on one day with all meteorological measurements (wide table, 2021-2026).
 CREATE TABLE IF NOT EXISTS ghcn_daily_wide (
     station_id VARCHAR(11) NOT NULL,
     obs_date   DATE NOT NULL,
     tmax       INTEGER,
     tmin       INTEGER,
-    prcp       INTEGER,
-    snow       INTEGER,
+    prcp       INTEGER CHECK (prcp IS NULL OR prcp >= 0),
+    snow       INTEGER CHECK (snow IS NULL OR snow >= 0),
     wt03       INTEGER,
     wt05       INTEGER,
-    wsf5       INTEGER,
+    wsf5       INTEGER CHECK (wsf5 IS NULL OR wsf5 >= 0),
+    CHECK (tmax IS NULL OR tmin IS NULL OR tmax >= tmin),
     PRIMARY KEY (station_id, obs_date),
     CONSTRAINT fk_ghcn_wide_station
         FOREIGN KEY (station_id)
         REFERENCES stations(station_id)
-        ON DELETE CASCADE
 ) PARTITION BY RANGE (obs_date);
 
 CREATE TABLE IF NOT EXISTS ghcn_daily_wide_2021 PARTITION OF ghcn_daily_wide
@@ -243,12 +224,11 @@ CREATE INDEX IF NOT EXISTS idx_ghcn_wide_obs_date
     ON ghcn_daily_wide (obs_date);
 
 -- Row unit: all types of severe weather exposure to people and property in one state in one season of one year (2021-2025).
--- Populated by sql/q02-extreme-weather-variance/02_production_script.sql.
 CREATE TABLE IF NOT EXISTS state_seasonal_weather_exposure (
     state_name             TEXT NOT NULL,
-    obs_year               INTEGER NOT NULL,
-    season                 TEXT NOT NULL,
-    total_state_population BIGINT,
+    obs_year               INTEGER NOT NULL CHECK (obs_year BETWEEN 2021 AND 2026),
+    season                 TEXT NOT NULL CHECK (season IN ('1_Winter', '2_Spring', '3_Summer', '4_Fall')),
+    total_state_population BIGINT CHECK (total_state_population > 0),
     hail_person_days       NUMERIC,
     thunder_person_days    NUMERIC,
     wind_person_days       NUMERIC,

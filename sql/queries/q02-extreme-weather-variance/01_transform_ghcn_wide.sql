@@ -19,6 +19,8 @@ SET search_path TO comet, course, public;
 SET work_mem = '1GB';
 SET maintenance_work_mem = '1GB';
 
+-- Drop and recreate table to clear out possible bad data and load fresh data 
+-- Need to drop keys temporarily to speed up the INSERT process
 DROP TABLE IF EXISTS ghcn_daily_wide;
 
 CREATE TABLE IF NOT EXISTS ghcn_daily_wide (
@@ -158,8 +160,7 @@ CREATE INDEX idx_ghcn_wide_obs_date
 ALTER TABLE ghcn_daily_wide
 ADD CONSTRAINT fk_ghcn_wide_station
 FOREIGN KEY (station_id) 
-REFERENCES stations(station_id)
-ON DELETE CASCADE;
+REFERENCES stations(station_id);
 
 COMMIT;
 
