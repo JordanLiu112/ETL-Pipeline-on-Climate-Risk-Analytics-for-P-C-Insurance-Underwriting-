@@ -1,6 +1,8 @@
 """Refresh daily GHCN station and inventory data into stations and ghcn_inventory tables
 https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily
 
+Time to run: ~1-2 minutes
+
 Run it as your team (add --skip-download to use existing local files):
 
     python src/refresh_stations_and_inventory.py --team comet

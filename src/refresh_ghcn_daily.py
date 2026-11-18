@@ -3,6 +3,8 @@ This refresh function downloads and loads the raw 2026 CSV.GZ file into a stagin
 converts the data into wide format, validates the data against checks, and upserts the 
 new 2026 data. You can also customize the date range. 
 
+Time to run: ~5 minutes
+
 Link to 2026.csv.gz source: 
 https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/
 
