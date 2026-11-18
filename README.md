@@ -7,25 +7,9 @@
 
 ## What this system is for
 
-*Two or three sentences: who the client is, what decision the system supports, and what
-it does not cover.*
-
 The Comet Climate Risk system is a PostgreSQL database built for a property and casualty insurance comapny's underwiting and exposure team. It combines weather and storm data to help analysts identify geographic and seasonal patterns in severe weather risk, examine changes in property damage, and distinguish between the frequency and severity of storm events. The system supports regional risk assessment and decisions but does not predict losses for individual properties or calculated insurance premiums.
 
 ## Start here
-
-*The first commands a receiving team should run, in order, with what each one should
-print. Example:*
-
-1. `python3.13 -m venv .venv` and `.venv/bin/python -m pip install -r requirements.txt`,
-   then select the `.venv` interpreter in VS Code. The install should end with
-   "Successfully installed …".
-2. `export PGUSER="andrewid@andrew.cmu.edu"` and `python -m course_db`. It should
-   print "Connected to mads_f26 as …".
-3. `python src/refresh.py --team dasher --start 2025-09-01 --end 2025-10-01 --dry-run`.
-   It should report how many rows it would insert and update, then undo everything.
-4. `python src/report.py --team dasher --state PA --start 2025-09-01 --end 2025-10-01`.
-   It should print a table of stations.
 
 Run the following commands from the respository's root directory:
 1. Set up the python environment by creating a virtual environment, activating it, and installing required packages.
