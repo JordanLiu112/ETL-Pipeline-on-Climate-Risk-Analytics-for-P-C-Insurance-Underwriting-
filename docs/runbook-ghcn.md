@@ -51,7 +51,7 @@ worked.*
 | [Census ACS 5-year county summary files](https://www2.census.gov/programs-surveys/acs/summary_file/) | `python src/refresh_acs.py --team comet` | Yearly (every December) | 30 seconds | E.g. "12,887 rows staged, 0 inserted, 0 updated." |
 | [NWS Zone-County correlation files](https://www.weather.gov/gis/ZoneCounty) | `python src/refresh_nws_zones.py --team comet` | Semiannually or as NWS updates zones | 30 seconds | E.g. "33,269 rows staged, 0 inserted, 0 updated." |
 
-Note: Before refreshing GHCN-Daily data, always refresh GHCN stations and inventory data first, because station IDs are a foreign key in tbe wide-format GHCN-Daily table. Also, load_geocoder_api.py must be run as part of the stations and inventory refresh in order to insert or update FIPS codes for stations.
+Note: Before refreshing GHCN-Daily data, always refresh GHCN stations and inventory data first, because station IDs are a foreign key in tbe wide-format GHCN-Daily table. Also, `load_geocoder_api.py` must be run as part of the stations and inventory refresh in order to insert or update FIPS codes for stations.
 
 
 ## Check the output
@@ -80,18 +80,18 @@ The tables should normally look like the following:
 
 | Table name | Row count | Newest loaded date | Table size | Tests
 | --- | --- | --- | --- | --- |
-| acs_county | 12887 | 2024 | 1312 kB | sql\tests\t04-q04-hazard-inputs.sql |
-| county_population | 15720 | 2025 | 1840 kB | sql\tests\t02-county-pop.sql |
-| ghcn_daily_wide | 14010736 | 2026-11-14 | 0 bytes | sql\tests\t02-refresh-ghcn-wide.sql |
-| ghcn_inventory | 327630 | 2026 | 37 MB | sql\tests\t02-stations-inventory-census.sql |
-| nws_zone_county | 33269 | 2026-04-16 | 4184 kB | sql\tests\t04-q04-hazard-inputs.sql |
-| state_seasonal_weather_exposure | 1000 | 2025 | 328 kB | sql\tests\t02-q02-exposure.sql |
-| stations | 24730 | N/A | 6080 kB | sql\tests\t02-stations-inventory-census.sql, sql\tests\t02_geocoder_api.sql |
-| storm_details_10yr | 711827 | 2025-12-31 | 660 MB | sql\tests\t01_noaa_refresh.sql |
-| storm_details_60yr | 1990888 | 2025-12-31 | 1565 MB | sql\tests\t01_noaa_60yr.sql |
-| storm_fatalities_10yr | 10841 | 2025-12-29 | 2824 kB | sql\tests\t01_noaa_refresh.sql |
-| storm_locations_10yr | 635588 | 2025-12 | 96 MB | sql\tests\t01_noaa_refresh.sql |
-| zillow_county_monthly | 214892 | 2026-10-31 | 61 MB | sql\tests\t02_refresh_zillow.sql |
+| acs_county | 12887 | 2024 | 1312 kB | `sql/tests/t04-q04-hazard-inputs.sql` |
+| county_population | 15720 | 2025 | 1840 kB | `sql/tests/t02-county-pop.sql` |
+| ghcn_daily_wide | 14010736 | 2026-11-14 | 0 bytes | `sql/tests/t02-refresh-ghcn-wide.sql` |
+| ghcn_inventory | 327630 | 2026 | 37 MB | `sql/tests/t02-stations-inventory-census.sql` |
+| nws_zone_county | 33269 | 2026-04-16 | 4184 kB | `sql/tests/t04-q04-hazard-inputs.sql` |
+| state_seasonal_weather_exposure | 1000 | 2025 | 328 kB | `sql/tests/t02-q02-exposure.sql` |
+| stations | 24730 | N/A | 6080 kB | `sql/tests/t02-stations-inventory-census.sql`, `sql/tests/t02_geocoder_api.sql` |
+| storm_details_10yr | 711827 | 2025-12-31 | 660 MB | `sql/tests/t01_noaa_refresh.sql` |
+| storm_details_60yr | 1990888 | 2025-12-31 | 1565 MB | `sql/tests/t01_noaa_60yr.sql` |
+| storm_fatalities_10yr | 10841 | 2025-12-29 | 2824 kB | `sql/tests/t01_noaa_refresh.sql` |
+| storm_locations_10yr | 635588 | 2025-12 | 96 MB | `sql/tests/t01_noaa_refresh.sql` |
+| zillow_county_monthly | 214892 | 2026-10-31 | 61 MB | `sql/tests/t02_refresh_zillow.sql` |
 
 ### Recent Ingestion Runs (as of 2026-11-17)
 
@@ -133,11 +133,11 @@ The tables should normally look like the following:
 
 ### Sample: storm_details_10yr
 
-| begin_yearmonth | begin_day | begin_time | end_yearmonth | end_day | end_time | episode_id | event_id | state | state_fips | year | month_name | event_type | cz_type | cz_fips | cz_name | wfo | begin_date_time | cz_timezone | end_date_time | injuries_direct | injuries_indirect | deaths_direct | deaths_indirect | damage_property | damage_crops | source | magnitude | magnitude_type | flood_cause | category | tor_f_scale | tor_length | tor_width | tor_other_wfo | tor_other_cz_state | tor_other_cz_fips | tor_other_cz_name | begin_range | begin_azimuth | begin_location | end_range | end_azimuth | end_location | begin_lat | begin_lon | end_lat | end_lon | episode_narrative | event_narrative | data_source |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 201509 | 18 | 1544 | 201509 | 18 | 1553 | 99979 | 602745 | ILLINOIS | 17 | 2015 | September | Tornado | C | 197 | WILL | LOT | 18-SEP-15 15:44:00 | CST-6 | 18-SEP-15 15:53:00 | 0 | 0 | 0 | 0 | 70000 | 0 | Emergency Manager |  |  |  |  | EF1 | 2.6 | 50 |  |  |  |  | 3 | NNE | ANDRES | 4 | W | MONEE | 41.4164 | -87.86 | 41.4266 | -87.8119 | A low pressure system moved towards northern Illinois during the evening hours, causing thunderstorms to develop in the afternoon and evening hours across northern Illinois and northwest Indiana. A moist environment helped to produce heavy rainfall across portions of northern Illinois. A brief tornado occurred across the Frankfort-Monee area. As the storm moved over northwest Indiana hail and wind damage occurred. | A spotter was located near Green Garden Rd and Harlem and spotted the tornado looking southwest. Damage to a roof and wood swing set was reported at one home. Four to five homes suffered minor roof damage. Six tall trees were snapped and other trees were blown down, including 20 trees at a country club. | CSV |
-| 201501 | 27 | 1200 | 201501 | 28 | 400 | 92561 | 559139 | NEW HAMPSHIRE | 33 | 2015 | January | Winter Storm | Z | 12 | EASTERN HILLSBOROUGH | GYX | 27-JAN-15 12:00:00 | EST-5 | 28-JAN-15 04:00:00 | 0 | 0 | 0 | 0 | 0.00K | 0.00K | Official NWS Observations |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | An area of low pressure developed off the Delmarva peninsula on Monday, January 26th,  and intensified rapidly as it moved slowly northward through the 27th.  Snow spread northward across the region Monday night and became heavy on Tuesday, the 27th.   Winds became strong during the day Tuesday leading to blizzard conditions at times along and inland from the coast.  The snow persisted into Tuesday night in many areas with blowing and drifting snow.   Along the coast, large waves combined with a storm surge produced coastal flooding and splash over.  In Hampton, the Tuesday morning tide was 1.43 feet above flood levels (see graph below), inundating many streets on the bay side of town.  \|\|Snowfall amounts ranged from 10 to more than 30 inches across much of the southeastern part of the state.  Elsewhere, amounts were generally 6 to 14 inches with some lower amounts in the Connecticut River Valley. | Once blizzard conditions subsided, snow and blowing snow continued into the early morning hours of the 28th. | CSV |
-| 201501 | 24 | 700 | 201501 | 24 | 2100 | 92625 | 555067 | NEW HAMPSHIRE | 33 | 2015 | January | Heavy Snow | Z | 12 | EASTERN HILLSBOROUGH | GYX | 24-JAN-15 07:00:00 | EST-5 | 24-JAN-15 21:00:00 | 0 | 0 | 0 | 0 | 0.00K | 0.00K | Trained Spotter |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | An area of low pressure moving rapidly northeast along the East Coast on the 24th brought heavy snow to extreme southeastern New Hampshire.  Snowfall amounts of 4 to 8 inches were reported in Rockingham and eastern Hillsborough Counties. |  | CSV |
+| begin_yearmonth | begin_day | begin_time | end_yearmonth | end_day | end_time | episode_id | event_id | state | state_fips | event_type |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 201509 | 18 | 1544 | 201509 | 18 | 1553 | 99979 | 602745 | ILLINOIS | 17 | Tornado |
+| 201501 | 27 | 1200 | 201501 | 28 | 400 | 92561 | 559139 | NEW HAMPSHIRE | 33 | Winter Storm |
+| 201501 | 24 | 700 | 201501 | 24 | 2100 | 92625 | 555067 | NEW HAMPSHIRE | 33 | Heavy Snow |
 
 ### Sample: storm_fatalities_10yr
 

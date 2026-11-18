@@ -1,32 +1,44 @@
+-- Test for refresh_zillow.py (comet.zillow_county_monthly and comet.ingestion_runs):
+-- verify ingestion logging, monthly county uniqueness, plausible ZHVI ranges, and Los Angeles
+-- County (06037) continuity.
+-- Passes when it returns zero rows. Any row returned indicates a failed check.
+
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
--- Confirm the run was logged in ingestion_runs with the right number of rows staged, inserted, updated
-SELECT *
-FROM ingestion_runs
-WHERE source = 'Zillow County Home Value Estimates';
--- Result: I ran a refresh on 2026-11-12 on Oct 2026 data with 9212 rows staged, 0 inserted, 0 updated. This was successfully logged.
+-- 1. Confirm at least one Zillow refresh was logged in ingestion_runs
+SELECT 'missing_ingestion_log' AS failed_check, '0 runs logged' AS detail
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM ingestion_runs
+    WHERE source = 'Zillow County Home Value Estimates'
+)
 
--- Check county count, uniqueness, and price range from recent month data for plausibility
--- Total rows and unique counties should be the same, and the min, avg, and max ZHVI values should be plausible home values
-SELECT
-    obs_date,
-    count(*)                  AS total_rows,
-    count(DISTINCT region_id) AS unique_counties,
-    min(zhvi)                 AS min_zhvi,
-    round(avg(zhvi), 2)       AS avg_zhvi,
-    max(zhvi)                 AS max_zhvi
+UNION ALL
+
+-- 2. Check county count, uniqueness, and price range from recent month data for plausibility
+SELECT 'implausible_monthly_summary' AS failed_check,
+       obs_date::text || ': rows=' || count(*) || ', distinct=' || count(DISTINCT region_id)
+       || ', min=' || min(zhvi) || ', avg=' || round(avg(zhvi), 2) || ', max=' || max(zhvi) AS detail
 FROM zillow_county_monthly
 WHERE obs_date >= '2026-09-01' AND obs_date < '2026-10-01'
 GROUP BY obs_date
-ORDER BY obs_date;
--- Result: 3071 total rows, 3071 unique counties, min ZHVI ~37k, avg ZHVI ~271k, max ZHVI ~3.2m
--- Don't expect to receive the exact same results as data refreshes and ZHVI estimates are adjusted
+HAVING count(*) <> count(DISTINCT region_id)
+    OR count(*) < 3000
+    OR min(zhvi) <= 10000
+    OR avg(zhvi) NOT BETWEEN 100000 AND 1000000
+    OR max(zhvi) <= 1000000
 
--- Follow a single county example (Los Angeles County) over last 10 months
-SELECT region_id, fips, region_name, state, obs_date, zhvi
-FROM zillow_county_monthly
-WHERE fips = '06037'
-ORDER BY obs_date DESC
-LIMIT 10;
--- Result: ZHVI values in the last ten months for Los Angeles County, which are all around ~870k
+UNION ALL
+
+-- 3. Follow a single county example (Los Angeles County) over last 10 months
+SELECT 'implausible_la_county_zhvi' AS failed_check,
+       obs_date::text || ': zhvi=' || coalesce(zhvi::text, 'NULL') AS detail
+FROM (
+    SELECT obs_date, zhvi
+    FROM zillow_county_monthly
+    WHERE fips = '06037'
+    ORDER BY obs_date DESC
+    LIMIT 10
+) AS la
+WHERE zhvi IS NULL OR zhvi NOT BETWEEN 500000 AND 2000000;

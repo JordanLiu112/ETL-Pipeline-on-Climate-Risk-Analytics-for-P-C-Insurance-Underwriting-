@@ -81,7 +81,7 @@ QUERIES = {
     "Sample: stations": "SELECT * FROM stations LIMIT 3",
     "Sample: ghcn_inventory": "SELECT * FROM ghcn_inventory LIMIT 3",
     "Sample: ghcn_daily_wide": "SELECT * FROM ghcn_daily_wide WHERE obs_date >= '2026-01-01' LIMIT 3",
-    "Sample: storm_details_10yr": "SELECT * FROM storm_details_10yr LIMIT 3",
+    "Sample: storm_details_10yr": "SELECT begin_yearmonth, begin_day, begin_time, end_yearmonth, end_day, end_time, episode_id, event_id, state, state_fips, event_type FROM storm_details_10yr LIMIT 3",
     "Sample: storm_fatalities_10yr": "SELECT * FROM storm_fatalities_10yr LIMIT 3",
     "Sample: storm_locations_10yr": "SELECT * FROM storm_locations_10yr LIMIT 3",
     "Sample: storm_details_60yr": "SELECT * FROM storm_details_60yr LIMIT 3",

@@ -73,7 +73,6 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="refresh-the-data" class="level2">
 <h2 class="anchored" data-anchor-id="refresh-the-data">Refresh the data</h2>
-<p><em>For each source: the exact command, how often to run it, how long it usually takes, and what it prints when it succeeds.</em></p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -129,12 +128,1176 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 </tbody>
 </table>
+<p>Note: Before refreshing GHCN-Daily data, always refresh GHCN stations and inventory data first, because station IDs are a foreign key in tbe wide-format GHCN-Daily table. Also, <code>load_geocoder_api.py</code> must be run as part of the stations and inventory refresh in order to insert or update FIPS codes for stations.</p>
 </section>
 <section id="check-the-output" class="level2">
 <h2 class="anchored" data-anchor-id="check-the-output">Check the output</h2>
 <p><em>How to tell the refresh worked: row counts, the newest date loaded, the tests in <code>sql/tests/</code>, your schema’s size against the 2 GB budget, and what normal looks like for each.</em></p>
-<p>For the tables on GHCN stations and inventory data and US census county population estimates data, you can check that the refreshes worked in <code>sql/tests/t02-stations-inventory-census.sql</code>. There are tests to count the number of rows in each table to make sure they match or are similar to previous counts. There should normally be about 10-30K rows. Other tests check the latest rows added to the tables. There is also a test to check the size of each table.</p>
-<p>Most tables should not be more than a few hundred megabytes, but there are two tables in our schema that exceed 1000 MB. The total schema size is 3.9 GB. If it is strictly necessary for the schema size to be below 2 GB, one can drop or truncate the large tables of raw data once the clean, finished tables have been generated and the raw tables are no longer needed. This approach would keep the schema below 2 GB, but one would have to reload those raw tables from scratch instead of running a simple refresh.</p>
+<p>There are a range of tests in <code>sql/tests/</code> for refreshes. For example, for the tables on GHCN stations and inventory data and US census county population estimates data, you can check that the refreshes worked in <code>sql/tests/t02-stations-inventory-census.sql</code>. Most tables have tests to count the number of rows in each table to make sure they match or are similar to previous counts. There should normally be about 10-30K rows. Other tests check the latest rows added to the tables. There is also a test to check the size of each table. There are also tests for missing or invalid data.</p>
+<p>Most tables should not be more than a few hundred megabytes, but there are two tables in our schema that exceed 1000 MB. The total schema size is 3.85 GB. This is well below the 8 GB budget.</p>
+<p>The tables should normally look like the following:</p>
+<section id="table-row-counts-newest-loaded-dates-sizes-and-tests" class="level3">
+<h3 class="anchored" data-anchor-id="table-row-counts-newest-loaded-dates-sizes-and-tests">Table Row Counts, Newest Loaded Dates, Sizes, and Tests</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Table name</th>
+<th>Row count</th>
+<th>Newest loaded date</th>
+<th>Table size</th>
+<th>Tests</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>acs_county</td>
+<td>12887</td>
+<td>2024</td>
+<td>1312 kB</td>
+<td>sql/tests/t04-q04-hazard-inputs.sql</td>
+</tr>
+<tr class="even">
+<td>county_population</td>
+<td>15720</td>
+<td>2025</td>
+<td>1840 kB</td>
+<td>sql/tests/t02-county-pop.sql</td>
+</tr>
+<tr class="odd">
+<td>ghcn_daily_wide</td>
+<td>14010736</td>
+<td>2026-11-14</td>
+<td>0 bytes</td>
+<td>sql/tests/t02-refresh-ghcn-wide.sql</td>
+</tr>
+<tr class="even">
+<td>ghcn_inventory</td>
+<td>327630</td>
+<td>2026</td>
+<td>37 MB</td>
+<td>sql/tests/t02-stations-inventory-census.sql</td>
+</tr>
+<tr class="odd">
+<td>nws_zone_county</td>
+<td>33269</td>
+<td>2026-04-16</td>
+<td>4184 kB</td>
+<td>sql/tests/t04-q04-hazard-inputs.sql</td>
+</tr>
+<tr class="even">
+<td>state_seasonal_weather_exposure</td>
+<td>1000</td>
+<td>2025</td>
+<td>328 kB</td>
+<td>sql/tests/t02-q02-exposure.sql</td>
+</tr>
+<tr class="odd">
+<td>stations</td>
+<td>24730</td>
+<td>N/A</td>
+<td>6080 kB</td>
+<td>sql/tests/t02-stations-inventory-census.sql, sql/tests/t02_geocoder_api.sql</td>
+</tr>
+<tr class="even">
+<td>storm_details_10yr</td>
+<td>711827</td>
+<td>2025-12-31</td>
+<td>660 MB</td>
+<td>sql/tests/t01_noaa_refresh.sql</td>
+</tr>
+<tr class="odd">
+<td>storm_details_60yr</td>
+<td>1990888</td>
+<td>2025-12-31</td>
+<td>1565 MB</td>
+<td>sql/tests/t01_noaa_60yr.sql</td>
+</tr>
+<tr class="even">
+<td>storm_fatalities_10yr</td>
+<td>10841</td>
+<td>2025-12-29</td>
+<td>2824 kB</td>
+<td>sql/tests/t01_noaa_refresh.sql</td>
+</tr>
+<tr class="odd">
+<td>storm_locations_10yr</td>
+<td>635588</td>
+<td>2025-12</td>
+<td>96 MB</td>
+<td>sql/tests/t01_noaa_refresh.sql</td>
+</tr>
+<tr class="even">
+<td>zillow_county_monthly</td>
+<td>214892</td>
+<td>2026-10-31</td>
+<td>61 MB</td>
+<td>sql/tests/t02_refresh_zillow.sql</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="recent-ingestion-runs-as-of-2026-11-17" class="level3">
+<h3 class="anchored" data-anchor-id="recent-ingestion-runs-as-of-2026-11-17">Recent Ingestion Runs (as of 2026-11-17)</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>run_id</th>
+<th>source</th>
+<th>started_at</th>
+<th>rows_staged</th>
+<th>rows_inserted</th>
+<th>rows_updated</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>329</td>
+<td>Zillow County Home Value Estimates</td>
+<td>2026-11-17 20:49:49</td>
+<td>709865</td>
+<td>495035</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>328</td>
+<td>GHCN Daily Meteorological Data</td>
+<td>2026-11-17 20:44:55</td>
+<td>1916885</td>
+<td>12060</td>
+<td>3377</td>
+</tr>
+<tr class="odd">
+<td>322</td>
+<td>US Census County Population Estimates</td>
+<td>2026-11-17 20:35:43</td>
+<td>15720</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>321</td>
+<td>Zillow County Home Value Estimates</td>
+<td>2026-11-17 20:07:26</td>
+<td>214830</td>
+<td>3870</td>
+<td>210960</td>
+</tr>
+<tr class="odd">
+<td>319</td>
+<td>GHCN Stations and Inventory Data</td>
+<td>2026-11-16 15:35:52</td>
+<td>327625</td>
+<td>1</td>
+<td>57</td>
+</tr>
+<tr class="even">
+<td>318</td>
+<td>GHCN Stations and Inventory Data</td>
+<td>2026-11-16 15:35:52</td>
+<td>24730</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>317</td>
+<td>Zillow County Home Value Estimates</td>
+<td>2026-11-16 02:11:45</td>
+<td>323060</td>
+<td>323060</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>316</td>
+<td>Census ACS 5-year county (B01003, B25077)</td>
+<td>2026-11-16 02:11:37</td>
+<td>12887</td>
+<td>12887</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>315</td>
+<td>GHCN Daily Meteorological Data</td>
+<td>2026-11-15 20:20:49</td>
+<td>1908863</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-stations" class="level3">
+<h3 class="anchored" data-anchor-id="sample-stations">Sample: stations</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>station_id</th>
+<th>name</th>
+<th>state</th>
+<th>lat</th>
+<th>lon</th>
+<th>elevation</th>
+<th>fips</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>USC00044374</td>
+<td>JESS VALLEY</td>
+<td>CA</td>
+<td>41.2706</td>
+<td>-120.2983</td>
+<td>1621.20</td>
+<td>06049</td>
+</tr>
+<tr class="even">
+<td>USC00053655</td>
+<td>GUFFEY 5 N</td>
+<td>CO</td>
+<td>38.8167</td>
+<td>-105.5333</td>
+<td>2745.00</td>
+<td>08093</td>
+</tr>
+<tr class="odd">
+<td>USC00107628</td>
+<td>REUBENS</td>
+<td>ID</td>
+<td>46.3333</td>
+<td>-116.55</td>
+<td>1074.10</td>
+<td>16069</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-ghcn_inventory" class="level3">
+<h3 class="anchored" data-anchor-id="sample-ghcn_inventory">Sample: ghcn_inventory</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>station_id</th>
+<th>lat</th>
+<th>lon</th>
+<th>element</th>
+<th>first_year</th>
+<th>last_year</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>USC00010008</td>
+<td>31.5703</td>
+<td>-85.2483</td>
+<td>PRCP</td>
+<td>1948</td>
+<td>2014</td>
+</tr>
+<tr class="even">
+<td>USC00010008</td>
+<td>31.5703</td>
+<td>-85.2483</td>
+<td>SNOW</td>
+<td>1948</td>
+<td>2010</td>
+</tr>
+<tr class="odd">
+<td>USC00010008</td>
+<td>31.5703</td>
+<td>-85.2483</td>
+<td>SNWD</td>
+<td>1948</td>
+<td>2010</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-ghcn_daily_wide" class="level3">
+<h3 class="anchored" data-anchor-id="sample-ghcn_daily_wide">Sample: ghcn_daily_wide</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>station_id</th>
+<th>obs_date</th>
+<th>tmax</th>
+<th>tmin</th>
+<th>prcp</th>
+<th>snow</th>
+<th>wt03</th>
+<th>wt05</th>
+<th>wsf5</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>USC00053496</td>
+<td>2026-03-13</td>
+<td>100</td>
+<td>6</td>
+<td>0</td>
+<td>0.0</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td>USW00054767</td>
+<td>2026-06-13</td>
+<td>306</td>
+<td>161</td>
+<td>0</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>USW00014858</td>
+<td>2026-10-09</td>
+<td>156</td>
+<td>-6</td>
+<td>0</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-storm_details_10yr" class="level3">
+<h3 class="anchored" data-anchor-id="sample-storm_details_10yr">Sample: storm_details_10yr</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>begin_yearmonth</th>
+<th>begin_day</th>
+<th>begin_time</th>
+<th>end_yearmonth</th>
+<th>end_day</th>
+<th>end_time</th>
+<th>episode_id</th>
+<th>event_id</th>
+<th>state</th>
+<th>state_fips</th>
+<th>event_type</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>201509</td>
+<td>18</td>
+<td>1544</td>
+<td>201509</td>
+<td>18</td>
+<td>1553</td>
+<td>99979</td>
+<td>602745</td>
+<td>ILLINOIS</td>
+<td>17</td>
+<td>Tornado</td>
+</tr>
+<tr class="even">
+<td>201501</td>
+<td>27</td>
+<td>1200</td>
+<td>201501</td>
+<td>28</td>
+<td>400</td>
+<td>92561</td>
+<td>559139</td>
+<td>NEW HAMPSHIRE</td>
+<td>33</td>
+<td>Winter Storm</td>
+</tr>
+<tr class="odd">
+<td>201501</td>
+<td>24</td>
+<td>700</td>
+<td>201501</td>
+<td>24</td>
+<td>2100</td>
+<td>92625</td>
+<td>555067</td>
+<td>NEW HAMPSHIRE</td>
+<td>33</td>
+<td>Heavy Snow</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-storm_fatalities_10yr" class="level3">
+<h3 class="anchored" data-anchor-id="sample-storm_fatalities_10yr">Sample: storm_fatalities_10yr</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>fat_yearmonth</th>
+<th>fat_day</th>
+<th>fat_time</th>
+<th>fatality_id</th>
+<th>event_id</th>
+<th>fatality_type</th>
+<th>fatality_date</th>
+<th>fatality_age</th>
+<th>fatality_sex</th>
+<th>fatality_location</th>
+<th>event_yearmonth</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>201505</td>
+<td>24</td>
+<td>0</td>
+<td>28999</td>
+<td>581658</td>
+<td>D</td>
+<td>05/24/2015 00:00:00</td>
+<td>6</td>
+<td>M</td>
+<td>Permanent Home</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>201508</td>
+<td>30</td>
+<td>0</td>
+<td>29351</td>
+<td>602095</td>
+<td>D</td>
+<td>08/30/2015 00:00:00</td>
+<td>50</td>
+<td>F</td>
+<td>Under Tree</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>201510</td>
+<td>3</td>
+<td>0</td>
+<td>29225</td>
+<td>597789</td>
+<td>D</td>
+<td>10/03/2015 00:00:00</td>
+<td>9</td>
+<td>M</td>
+<td>In Water</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-storm_locations_10yr" class="level3">
+<h3 class="anchored" data-anchor-id="sample-storm_locations_10yr">Sample: storm_locations_10yr</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>yearmonth</th>
+<th>episode_id</th>
+<th>event_id</th>
+<th>location_index</th>
+<th>range</th>
+<th>azimuth</th>
+<th>location</th>
+<th>latitude</th>
+<th>longitude</th>
+<th>lat2</th>
+<th>lon2</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>201506</td>
+<td>95346</td>
+<td>591920</td>
+<td>2</td>
+<td>2.08</td>
+<td>NE</td>
+<td>SOUTH PLATTE</td>
+<td>39.42</td>
+<td>-105.141</td>
+<td>3925200</td>
+<td>1058460</td>
+</tr>
+<tr class="even">
+<td>201506</td>
+<td>95346</td>
+<td>591920</td>
+<td>3</td>
+<td>3.5</td>
+<td>S</td>
+<td>SOUTH PLATTE</td>
+<td>39.35</td>
+<td>-105.181</td>
+<td>3921000</td>
+<td>10510860</td>
+</tr>
+<tr class="odd">
+<td>201506</td>
+<td>95346</td>
+<td>591920</td>
+<td>4</td>
+<td>5.99</td>
+<td>SE</td>
+<td>BUFFALO CREEK</td>
+<td>39.31</td>
+<td>-105.204</td>
+<td>3918600</td>
+<td>10512240</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-storm_details_60yr" class="level3">
+<h3 class="anchored" data-anchor-id="sample-storm_details_60yr">Sample: storm_details_60yr</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+<col style="width: 1%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>begin_yearmonth</th>
+<th>begin_day</th>
+<th>begin_time</th>
+<th>end_yearmonth</th>
+<th>end_day</th>
+<th>end_time</th>
+<th>episode_id</th>
+<th>event_id</th>
+<th>state</th>
+<th>state_fips</th>
+<th>year</th>
+<th>month_name</th>
+<th>event_type</th>
+<th>cz_type</th>
+<th>cz_fips</th>
+<th>cz_name</th>
+<th>wfo</th>
+<th>begin_date_time</th>
+<th>cz_timezone</th>
+<th>end_date_time</th>
+<th>injuries_direct</th>
+<th>injuries_indirect</th>
+<th>deaths_direct</th>
+<th>deaths_indirect</th>
+<th>damage_property</th>
+<th>damage_crops</th>
+<th>source</th>
+<th>magnitude</th>
+<th>magnitude_type</th>
+<th>flood_cause</th>
+<th>category</th>
+<th>tor_f_scale</th>
+<th>tor_length</th>
+<th>tor_width</th>
+<th>tor_other_wfo</th>
+<th>tor_other_cz_state</th>
+<th>tor_other_cz_fips</th>
+<th>tor_other_cz_name</th>
+<th>begin_range</th>
+<th>begin_azimuth</th>
+<th>begin_location</th>
+<th>end_range</th>
+<th>end_azimuth</th>
+<th>end_location</th>
+<th>begin_lat</th>
+<th>begin_lon</th>
+<th>end_lat</th>
+<th>end_lon</th>
+<th>episode_narrative</th>
+<th>event_narrative</th>
+<th>data_source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>196504</td>
+<td>19</td>
+<td>1350</td>
+<td>196504</td>
+<td>19</td>
+<td>1350</td>
+<td></td>
+<td>9979216</td>
+<td>ALABAMA</td>
+<td>1</td>
+<td>1965</td>
+<td>April</td>
+<td>Hail</td>
+<td>C</td>
+<td>97</td>
+<td>MOBILE</td>
+<td></td>
+<td>19-APR-65 13:50:00</td>
+<td>CST</td>
+<td>19-APR-65 13:50:00</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td></td>
+<td>2.00</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>0</td>
+<td>0</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>30.58</td>
+<td>-88.08</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>PUB</td>
+</tr>
+<tr class="even">
+<td>196501</td>
+<td>25</td>
+<td>2150</td>
+<td>196501</td>
+<td>25</td>
+<td>2150</td>
+<td></td>
+<td>10062822</td>
+<td>MISSOURI</td>
+<td>29</td>
+<td>1965</td>
+<td>January</td>
+<td>Tornado</td>
+<td>C</td>
+<td>19</td>
+<td>BOONE</td>
+<td></td>
+<td>25-JAN-65 21:50:00</td>
+<td>CST</td>
+<td>25-JAN-65 21:50:00</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>.03K</td>
+<td>0</td>
+<td></td>
+<td>0</td>
+<td></td>
+<td></td>
+<td></td>
+<td>F0</td>
+<td>.1</td>
+<td>10</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>38.78</td>
+<td>-92.27</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>PUB</td>
+</tr>
+<tr class="odd">
+<td>196504</td>
+<td>12</td>
+<td>427</td>
+<td>196504</td>
+<td>12</td>
+<td>427</td>
+<td></td>
+<td>10077976</td>
+<td>NEW YORK</td>
+<td>36</td>
+<td>1965</td>
+<td>April</td>
+<td>Hail</td>
+<td>C</td>
+<td>0</td>
+<td></td>
+<td></td>
+<td>12-APR-65 04:27:00</td>
+<td>CST</td>
+<td>12-APR-65 04:27:00</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td></td>
+<td>1.00</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>0</td>
+<td>0</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>40.7</td>
+<td>-72.68</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td>PUB</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-zillow_county_monthly" class="level3">
+<h3 class="anchored" data-anchor-id="sample-zillow_county_monthly">Sample: zillow_county_monthly</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>region_id</th>
+<th>fips</th>
+<th>region_name</th>
+<th>state</th>
+<th>metro</th>
+<th>size_rank</th>
+<th>obs_date</th>
+<th>zhvi</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>2074</td>
+<td>55135</td>
+<td>Waupaca County</td>
+<td>WI</td>
+<td></td>
+<td>982</td>
+<td>2021-01-31</td>
+<td>188253.33</td>
+</tr>
+<tr class="even">
+<td>2461</td>
+<td>53047</td>
+<td>Okanogan County</td>
+<td>WA</td>
+<td></td>
+<td>1161</td>
+<td>2021-01-31</td>
+<td>244797.34</td>
+</tr>
+<tr class="odd">
+<td>224</td>
+<td>30047</td>
+<td>Lake County</td>
+<td>MT</td>
+<td></td>
+<td>1442</td>
+<td>2021-01-31</td>
+<td>372699.23</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-county_population" class="level3">
+<h3 class="anchored" data-anchor-id="sample-county_population">Sample: county_population</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>fips</th>
+<th>obs_year</th>
+<th>state_name</th>
+<th>county_name</th>
+<th>population</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>01001</td>
+<td>2021</td>
+<td>Alabama</td>
+<td>Autauga County</td>
+<td>59207</td>
+</tr>
+<tr class="even">
+<td>01003</td>
+<td>2021</td>
+<td>Alabama</td>
+<td>Baldwin County</td>
+<td>239450</td>
+</tr>
+<tr class="odd">
+<td>01005</td>
+<td>2021</td>
+<td>Alabama</td>
+<td>Barbour County</td>
+<td>24510</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-acs_county" class="level3">
+<h3 class="anchored" data-anchor-id="sample-acs_county">Sample: acs_county</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>fips</th>
+<th>acs_year</th>
+<th>population</th>
+<th>population_moe</th>
+<th>median_home_value</th>
+<th>median_home_value_moe</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>01001</td>
+<td>2021</td>
+<td>58239</td>
+<td></td>
+<td>164900</td>
+<td>6871</td>
+</tr>
+<tr class="even">
+<td>01003</td>
+<td>2021</td>
+<td>227131</td>
+<td></td>
+<td>226600</td>
+<td>5984</td>
+</tr>
+<tr class="odd">
+<td>01005</td>
+<td>2021</td>
+<td>25259</td>
+<td></td>
+<td>89500</td>
+<td>11054</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-nws_zone_county" class="level3">
+<h3 class="anchored" data-anchor-id="sample-nws_zone_county">Sample: nws_zone_county</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>vintage</th>
+<th>state_abbr</th>
+<th>state_fips</th>
+<th>zone</th>
+<th>zone_name</th>
+<th>cwa</th>
+<th>fips</th>
+<th>county_name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>2022-03-22</td>
+<td>AL</td>
+<td>01</td>
+<td>1</td>
+<td>Lauderdale</td>
+<td>HUN</td>
+<td>01077</td>
+<td>Lauderdale</td>
+</tr>
+<tr class="even">
+<td>2022-03-22</td>
+<td>AL</td>
+<td>01</td>
+<td>2</td>
+<td>Colbert</td>
+<td>HUN</td>
+<td>01033</td>
+<td>Colbert</td>
+</tr>
+<tr class="odd">
+<td>2022-03-22</td>
+<td>AL</td>
+<td>01</td>
+<td>3</td>
+<td>Franklin</td>
+<td>HUN</td>
+<td>01059</td>
+<td>Franklin</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sample-state_seasonal_weather_exposure" class="level3">
+<h3 class="anchored" data-anchor-id="sample-state_seasonal_weather_exposure">Sample: state_seasonal_weather_exposure</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 6%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>state_name</th>
+<th>obs_year</th>
+<th>season</th>
+<th>total_state_population</th>
+<th>hail_person_days</th>
+<th>thunder_person_days</th>
+<th>wind_person_days</th>
+<th>rain_person_days</th>
+<th>snow_person_days</th>
+<th>total_person_days</th>
+<th>hail_dollar_days</th>
+<th>thunder_dollar_days</th>
+<th>wind_dollar_days</th>
+<th>rain_dollar_days</th>
+<th>snow_dollar_days</th>
+<th>total_dollar_days</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Alabama</td>
+<td>2021</td>
+<td>1_Winter</td>
+<td>4869839</td>
+<td>0E-24</td>
+<td>5.0787574291470416</td>
+<td>0.33369850625451888656</td>
+<td>6.9814995937237350</td>
+<td>0.08194644627881948459</td>
+<td>9.4700342249507633</td>
+<td>0E-28</td>
+<td>5.1528849319129158</td>
+<td>0.33905236032534472784</td>
+<td>7.1301470810476559</td>
+<td>0.09094319359822721103</td>
+<td>12.7130275668841437</td>
+</tr>
+<tr class="even">
+<td>Alabama</td>
+<td>2021</td>
+<td>2_Spring</td>
+<td>4869839</td>
+<td>0.18133556366031813372</td>
+<td>10.5068167551329726</td>
+<td>0.94185577798362533135</td>
+<td>11.6984586143402277</td>
+<td>0E-24</td>
+<td>16.2262633323196106</td>
+<td>0.23493269225458225351</td>
+<td>10.5524077859885942</td>
+<td>0.87617415167318971899</td>
+<td>11.8985623306251820</td>
+<td>0E-28</td>
+<td>23.5620769605415481</td>
+</tr>
+<tr class="odd">
+<td>Alabama</td>
+<td>2021</td>
+<td>3_Summer</td>
+<td>4869839</td>
+<td>0E-24</td>
+<td>25.2581873856610044</td>
+<td>0.45300573591857964914</td>
+<td>14.9084265414113280</td>
+<td>0E-24</td>
+<td>33.5831535703747085</td>
+<td>0E-28</td>
+<td>25.2409212914047974</td>
+<td>0.38061390200145860118</td>
+<td>15.5281240631748168</td>
+<td>0E-28</td>
+<td>41.1496592565810728</td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 <section id="when-something-fails" class="level2">
 <h2 class="anchored" data-anchor-id="when-something-fails">When something fails</h2>
@@ -205,11 +1368,13 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>When new data arrive:</strong> the current year is partial; the chart marks it, and it shouldn’t be compared with full years until it’s complete.</li>
 <li><strong>Check after each refresh:</strong> last year’s monthly totals haven’t changed unless the source revised them.</li>
 </ul>
+<p>(Part II visualizations are no longer part of the handoff pack, so this section has been left blank.)</p>
 </section>
 </section>
 <section id="who-owns-what" class="level2">
 <h2 class="anchored" data-anchor-id="who-owns-what">Who owns what</h2>
-<p><em>After the handoff, which team is responsible for each part, and who to ask about the original design.</em></p>
+<p>After the handoff, the receiver team, Cupid, receives write access to a copy of this repository. The builder team, Comet, keeps its own access to the system. The receivers are responsible for running the refreshes in their version of the repository. Team Comet is responsible for completing the Part II Visualizations and report for the first four core business questions by 2026-12-01.</p>
+<p>On whom to ask about the original design, the builder team divided workstreams based on client query. Seek Gaku for any questions related to client query 1. This extends to the tables, loaders, refreshes, SQL queries, tests, and report programs that concern NOAA storm events, details, and fatalities data. On client query 2, questions should be directed to Jordan. This includes any questions about the tables, loaders, refreshes, SQL queries, tests, and report programs that concern GHCN daily meteorological data, weather stations and inventory data, Zillow data, and US Census county population estimates data. Questions about client queries 3 and 4 should be directed to Jeremy. This encompasses the tables, loaders, and tests for the US Census Bureau ACS data and the NWS GIS Zone-County data. Ask Gaku about the report programs for client queries 3 and 4.</p>
 </section>
 </section>
 

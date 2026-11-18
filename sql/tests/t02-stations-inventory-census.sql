@@ -1,60 +1,55 @@
+-- Test for comet.stations, comet.ghcn_inventory, and comet.county_population:
+-- verify ingestion logging, expected row counts, NULL FIPS count, Census year range (2021-2025),
+-- and total schema size within the 8 GB budget.
+-- Passes when it returns zero rows. Any row returned indicates a failed check.
+
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
--- View latest ingestion runs
-SELECT * FROM comet.ingestion_runs ORDER BY ctid DESC LIMIT 10;
+-- 1. Verify ingestion_runs has entries
+SELECT 'empty_ingestion_runs' AS failed_check, '0 rows' AS detail
+WHERE NOT EXISTS (SELECT 1 FROM comet.ingestion_runs)
 
--- Count rows in stations, inventory, and census tables after refresh
-SELECT COUNT(*) AS total_rows
-FROM comet.stations;
--- Should be close to 24730
+UNION ALL
 
-SELECT COUNT(*) AS total_rows
-FROM comet.ghcn_inventory;
--- Should be close to 327629
-
-SELECT COUNT(*) AS total_rows
-FROM comet.county_population;
--- Should be close to 15720
-
-SELECT COUNT(*) AS null_fips
+-- 2. Check row counts in stations (~24,730), inventory (~327,629), and census (~15,720)
+SELECT 'unexpected_stations_count' AS failed_check, count(*)::text AS detail
 FROM comet.stations
-WHERE fips IS NULL;
+HAVING count(*) < 24000
 
--- See latest rows
-SELECT * FROM comet.stations ORDER BY ctid DESC LIMIT 5;
-SELECT * FROM comet.ghcn_inventory ORDER BY ctid DESC LIMIT 5;
-SELECT * FROM comet.county_population ORDER BY ctid DESC LIMIT 5;
--- They should be dated to 2026 or 2025 for county_population
+UNION ALL
 
--- Check that census data is between 2021 and 2025
-SELECT min(obs_year) AS min_year, max(obs_year) AS max_year
-FROM comet.county_population;
+SELECT 'unexpected_inventory_count' AS failed_check, count(*)::text AS detail
+FROM comet.ghcn_inventory
+HAVING count(*) < 320000
 
+UNION ALL
 
--- Check total size of all tables
-SELECT
-    pg_size_pretty(sum(pg_total_relation_size(format('%I.%I', schemaname, tablename)))::bigint) AS total_size,
-    round(
-        sum(pg_total_relation_size(format('%I.%I', schemaname, tablename))) / (8.0 * 1024 * 1024 * 1024) * 100,
-        2
-    ) AS pct_of_8gb_budget
-FROM pg_tables
-WHERE schemaname = 'comet';
+SELECT 'unexpected_census_count' AS failed_check, count(*)::text AS detail
+FROM comet.county_population
+HAVING count(*) < 15000
 
--- Check individual size of each table
-SELECT
-    tablename,
-    pg_size_pretty(pg_total_relation_size(format('%I.%I', schemaname, tablename))) AS total_size,
-    pg_size_pretty(pg_relation_size(format('%I.%I', schemaname, tablename))) AS table_only_size,
-    pg_size_pretty(pg_indexes_size(format('%I.%I', schemaname, tablename))) AS indexes_size,
-    round(
-        pg_total_relation_size(format('%I.%I', schemaname, tablename)) / (8.0 * 1024 * 1024 * 1024) * 100,
-        1
-    ) AS pct_of_8gb_budget
+UNION ALL
+
+-- 3. Check that stations with NULL FIPS stay small (expected ~32 island/over-water stations)
+SELECT 'too_many_null_fips' AS failed_check, count(*)::text AS detail
+FROM comet.stations
+WHERE fips IS NULL
+HAVING count(*) > 100
+
+UNION ALL
+
+-- 4. Check that census data covers 2021 through 2025
+SELECT 'unexpected_census_year_range' AS failed_check,
+       coalesce(min(obs_year)::text, 'NULL') || ' to ' || coalesce(max(obs_year)::text, 'NULL') AS detail
+FROM comet.county_population
+HAVING min(obs_year) IS DISTINCT FROM 2021 OR max(obs_year) < 2025
+
+UNION ALL
+
+-- 5. Check total size of all tables is within the 8 GB budget
+SELECT 'schema_exceeds_8gb_budget' AS failed_check,
+       pg_size_pretty(sum(pg_total_relation_size(format('%I.%I', schemaname, tablename)))::bigint) AS detail
 FROM pg_tables
 WHERE schemaname = 'comet'
-ORDER BY pg_total_relation_size(format('%I.%I', schemaname, tablename)) DESC;
---ghcn_daily_wide, storm_details_60yr, and storm_details_10yr are taking up a lot of space
---the primary keys for ghcn_daily_wide are using ~600 mb 
-
+HAVING sum(pg_total_relation_size(format('%I.%I', schemaname, tablename))) > 8.0 * 1024 * 1024 * 1024;

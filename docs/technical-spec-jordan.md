@@ -1,6 +1,8 @@
-------------------------------------------------------------------------
-
-editor_options: markdown: wrap: 72 ---
+---
+editor_options:
+  markdown:
+    wrap: 72
+---
 
 # Technical specification: [system name]
 
@@ -48,7 +50,7 @@ editor_options: markdown: wrap: 72 ---
 | Object | Type | Description |
 |----|----|----|
 | `sql/schema.sql` | SQL script | Creates every table, primary/foreign key, index, and data check in the `comet` schema |
-| `src/load_geocoder_api.py` | Program | Looks up missing 5-digit county FIPS codes for weather stations using the U.S. Census Geocoder API |
+| `src/load_geocoder_api.py` | Program | Looks up missing 5-digit county FIPS codes for the stations table using the U.S. Census Geocoder API |
 | `src/refresh_nws.py` | Program | Refresh that downloads NWS zone-to-county correlation files, checks them, and updates `nws_zone_county` safely |
 | `src/refresh_acs.py` | Program | Refresh that downloads Census ACS 5-year county population and median home value files, checks them, and updates `acs_county` safely |
 | `src/refresh_stations_and_inventory.py` | Program | Refresh that downloads updated station and variable files from NOAA and updates `stations` and `ghcn_inventory` safely |
@@ -63,9 +65,14 @@ editor_options: markdown: wrap: 72 ---
 | `sql/queries/q02-extreme-weather-variance/02_production_script.sql` | Queries | SQL script that combines weather, station, population, and home value tables to build `state_seasonal_weather_exposure` |
 | `sql/queries/q03-billion-dollar-events-by-decade.sql` | Queries | Client query that tracks trends in billion-dollar storm events and episodes per decade from the 1960s to the 2020s |
 | `sql/queries/q04-damage-vs-fatalities-by-hazard.sql` | Queries | Client query that compares storm deaths against recorded property damage (2021–2025) to find hazards with under-counted damage |
-
-| `sql/tests/` | Tests | SQL checks that return zero rows when the data and queries are working properly |
-| `reports/report.qmd` | Report | Part II report and visualizations |
+| `sql/tests/t02_geocoder_api.sql` | Tests | Checks `stations` table for NULL handling, empty updates, and coordinate-to-FIPS matching. |
+| `sql/tests/t02_load_ghcn.sql` | Tests | Checks `ghcn_daily_5yrs` table for estimated row counts before and after truncation. |
+| `sql/tests/t02_refresh_zillow.sql` | Tests | Checks `zillow_county_monthly` table and `ingestion_runs` log for row counts and plausible home values. |
+| `sql/tests/t02-county-pop.sql` | Tests | Checks `county_population` table for valid FIPS codes, years, names, and positive populations, returning zero rows when valid. |
+| `sql/tests/t02-q02-exposure.sql` | Tests | Checks `state_seasonal_weather_exposure` table against an independent calculation and verifies row totals, returning zero rows when valid. |
+| `sql/tests/t02-refresh-ghcn-wide.sql` | Tests | Checks `ghcn_daily_wide` table and `ingestion_runs` log for row counts, recent dates, and plausible weather values. |
+| `sql/tests/t02-stations-inventory-census.sql` | Tests | Checks `stations`, `ghcn_inventory`, and `county_population` tables for row counts, year ranges, and storage sizes. |
+| `sql/tests/t04-q04-hazard-inputs.sql` | Tests | Checks `storm_details_10yr`, `acs_county`, `nws_zone_county`, and `storm_fatalities_10yr` tables for valid inputs and mapping coverage, returning zero rows when valid. |
 
 ## High-level technical overview
 
