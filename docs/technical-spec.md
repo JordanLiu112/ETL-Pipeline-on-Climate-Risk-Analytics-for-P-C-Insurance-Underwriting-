@@ -47,15 +47,12 @@
 | **Tests** | | |
 | `sql/tests/` | Tests | Checks that return zero rows when the data and queries are right |
 | **Outputs** | | |
-| `data/clean/extreme_weather_by_county_season.csv` | Data (output) | q02 output: one row per county, year, and season, with hazard-day counts and seasonal extremes |
-| `data/clean/severe_weather_exposure_by_state.csv` | Data (output) | q02 output: one row per state, year, and season, with population-weighted and home-value-weighted exposure per 100k |
 | `reports/report.qmd` | Report | Part II report and visualizations |
 | **Raw data** (ignored by Git; re-download as described in the runbook) | | |
 | `data/raw/GHCN/` | Data (raw) | GHCN station list, inventory, and daily yearly CSVs from NOAA NCEI |
 | `data/raw/Details/`, `Fatalities/`, `Locations/` | Data (raw) | NOAA Storm Events yearly `.csv.gz` files |
 | `data/raw/Zillow/County_zhvi_uc_sfr_tier_0.33_0.67_sm_sa_month.csv` | Data (raw) | Zillow ZHVI for middle-tier single-family homes, by county and month |
 | `data/raw/Census/co-est2025-alldata.csv` | Data (raw) | Census Bureau county population estimates (vintage 2025) |
-| `data/ghcn_daily_wide_backup.csv.gz` | Data (backup) | Backup export of `ghcn_daily_wide`, for restoring the table without rerunning the load and the pivot |
 | **Documentation** | | |
 | `README.md` | Doc | Where to start: setup and first commands |
 | `docs/runbook.md` | Doc | How to connect, refresh, check, and recover |

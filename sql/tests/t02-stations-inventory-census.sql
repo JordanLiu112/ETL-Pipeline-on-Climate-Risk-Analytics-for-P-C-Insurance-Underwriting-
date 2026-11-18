@@ -36,9 +36,9 @@ FROM comet.county_population;
 SELECT
     pg_size_pretty(sum(pg_total_relation_size(format('%I.%I', schemaname, tablename)))::bigint) AS total_size,
     round(
-        sum(pg_total_relation_size(format('%I.%I', schemaname, tablename))) / (2.0 * 1024 * 1024 * 1024) * 100,
+        sum(pg_total_relation_size(format('%I.%I', schemaname, tablename))) / (8.0 * 1024 * 1024 * 1024) * 100,
         2
-    ) AS pct_of_2gb_budget
+    ) AS pct_of_8gb_budget
 FROM pg_tables
 WHERE schemaname = 'comet';
 
@@ -49,9 +49,9 @@ SELECT
     pg_size_pretty(pg_relation_size(format('%I.%I', schemaname, tablename))) AS table_only_size,
     pg_size_pretty(pg_indexes_size(format('%I.%I', schemaname, tablename))) AS indexes_size,
     round(
-        pg_total_relation_size(format('%I.%I', schemaname, tablename)) / (2.0 * 1024 * 1024 * 1024) * 100,
+        pg_total_relation_size(format('%I.%I', schemaname, tablename)) / (8.0 * 1024 * 1024 * 1024) * 100,
         1
-    ) AS pct_of_2gb_budget
+    ) AS pct_of_8gb_budget
 FROM pg_tables
 WHERE schemaname = 'comet'
 ORDER BY pg_total_relation_size(format('%I.%I', schemaname, tablename)) DESC;

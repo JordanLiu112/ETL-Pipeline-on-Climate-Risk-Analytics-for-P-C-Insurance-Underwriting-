@@ -21,7 +21,7 @@ WHERE obs_date >= '2026-09-01' AND obs_date < '2026-10-01'
 GROUP BY obs_date
 ORDER BY obs_date;
 -- Result: 3071 total rows, 3071 unique counties, min ZHVI ~37k, avg ZHVI ~271k, max ZHVI ~3.2m
--- All plausible values. The reason why 9070 rows are staged but there are only 3070 counties is due to the wide-to-long table conversion.
+-- Don't expect to receive the exact same results as data refreshes and ZHVI estimates are adjusted
 
 -- Follow a single county example (Los Angeles County) over last 10 months
 SELECT region_id, fips, region_name, state, obs_date, zhvi

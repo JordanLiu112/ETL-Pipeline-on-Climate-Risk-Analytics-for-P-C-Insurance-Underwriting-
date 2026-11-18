@@ -43,6 +43,30 @@ editor_options: markdown: wrap: 72 ---
 | `sql/tests/` | Tests | Checks that return zero rows when the data and queries are right |
 | `reports/report.qmd` | Report | Part II report and visualizations |
 
+> Every file a receiver needs to run or change the system.
+
+| Object | Type | Description |
+|----|----|----|
+| `sql/schema.sql` | SQL script | Creates every table, primary/foreign key, index, and data check in the `comet` schema |
+| `src/load_geocoder_api.py` | Program | Looks up missing 5-digit county FIPS codes for weather stations using the U.S. Census Geocoder API |
+| `src/refresh_nws.py` | Program | Refresh that downloads NWS zone-to-county correlation files, checks them, and updates `nws_zone_county` safely |
+| `src/refresh_acs.py` | Program | Refresh that downloads Census ACS 5-year county population and median home value files, checks them, and updates `acs_county` safely |
+| `src/refresh_stations_and_inventory.py` | Program | Refresh that downloads updated station and variable files from NOAA and updates `stations` and `ghcn_inventory` safely |
+| `src/refresh_ghcn_daily.py` | Program | Refresh that downloads new 2026 daily weather data from NOAA, converts it to wide format, and updates `ghcn_daily_wide_2026` safely |
+| `src/refresh_NOAA.py` | Program | Refresh that downloads the latest NOAA Storm Events CSVs and updates `storm_details_10yr`, `storm_fatalities_10yr`, `storm_locations_10yr`, and `storm_details_60yr` safely |
+| `src/refresh_zillow.py` | Program | Refresh that reads new monthly home values from the Zillow CSV, converts them to long format, and updates `zillow_county_monthly` safely |
+| `src/refresh_census.py` | Program | Refresh that reads annual county population estimates from the Census CSV, converts them to long format, and updates `county_population` safely |
+| `src/report_noaa.py` | Program | Client report that compares 2016–2020 vs. 2021–2025 flood property damage, frequency, and severity by state |
+| `src/r02-report-exposure.py` | Program | Client report that shows seasonal severe weather exposure and pricing risk levels by state, year, season, and hazard |
+| `sql/queries/q01-flood-property-damage.sql` | Queries | Client query that analyzes 2016–2025 flood property damage trends, storm episode concentration, and inflation-adjusted changes |
+| `sql/queries/q02-extreme-weather-variance/01_transform_ghcn_wide.sql` | Queries | SQL script that converts staged long weather records in `ghcn_daily_5yrs` into daily station rows in `ghcn_daily_wide` |
+| `sql/queries/q02-extreme-weather-variance/02_production_script.sql` | Queries | SQL script that combines weather, station, population, and home value tables to build `state_seasonal_weather_exposure` |
+| `sql/queries/q03-billion-dollar-events-by-decade.sql` | Queries | Client query that tracks trends in billion-dollar storm events and episodes per decade from the 1960s to the 2020s |
+| `sql/queries/q04-damage-vs-fatalities-by-hazard.sql` | Queries | Client query that compares storm deaths against recorded property damage (2021–2025) to find hazards with under-counted damage |
+
+| `sql/tests/` | Tests | SQL checks that return zero rows when the data and queries are working properly |
+| `reports/report.qmd` | Report | Part II report and visualizations |
+
 ## High-level technical overview
 
 > One paragraph: what the system does for the client, and how. Then your **scope**, one of your most important design decisions: which sources, which region, how many years, what's out of scope, and why.
@@ -53,7 +77,7 @@ editor_options: markdown: wrap: 72 ---
 
 > How data move from the sources to the client. Replace the example with your own; Mermaid diagrams like this one display on GitHub.
 
-``` mermaid
+```mermaid
 flowchart LR
     subgraph Sources["1. External Sources & Raw Files (data/raw/)"]
         S1["NOAA GHCN-Daily\n(ghcnd-stations.txt, ghcnd-inventory.txt,\n2021–2026 .csv.gz)"]
@@ -67,11 +91,12 @@ flowchart LR
         L1["load_stations_and_inventory.py\n& refresh_stations_and_inventory.py"]
         L2["load_geocoder_api.py\n(20-thread lat/lon -> FIPS)"]
         L3["load_ghcn_daily_2.py (2021–2026)\n& refresh_ghcn_daily.py (2026)"]
-        L4["load_csv.py & refresh_NOAA.py\n(10yr + optional 60yr details)"]
-        L5["load_zillow.py & refresh_zillow.py\n(Melt monthly dates -> long)"]
-        L6["load_census.py & refresh_census.py\n(Melt POPESTIMATE -> long)"]
-        L7["load_acs.py & load_nws_zones.py\n(Download & stage counties/zones)"]
-        STG[("Staging & Temp Tables\n(ghcn_daily_5yrs, stage_ghcn_long/wide,\nstage_stations/inventory, stage_noaa_*,\nstage_zillow/county_population/acs)")]
+        L4["load_csv.py & refresh_NOAA.py\n(10yr & 60yr details)"]
+        L5["load_zillow.py & refresh_zillow.py\n(Unpivot monthly columns -> long)"]
+        L6["load_census.py & refresh_census.py\n(Unpivot yearly columns -> long)"]
+        L7["load_acs.py & refresh_acs.py\n(Download & stage ACS 5-yr)"]
+        L8["load_nws_zones.py & refresh_nws.py\n(Download & stage zone-county)"]
+        STG[("Staging & Temp Tables\n(ghcn_daily_5yrs, stage_ghcn_long/wide,\nstage_stations/inventory, stage_noaa_*,\nstage_zillow/county_population,\nstage_acs, stage_nws_zone_county)")]
     end
 
     subgraph Validate["3. Validation & Integrity Gate"]
@@ -99,7 +124,7 @@ flowchart LR
     S1 --> L1 & L3 --> STG
     S3 --> L4 --> STG
     S4 --> L5 & L6 --> STG
-    S5 --> L7 --> STG
+    S5 --> L7 & L8 --> STG
 
     STG -->|"01_transform_ghcn_wide.sql\n& ON CONFLICT UPSERT"| V
     V -->|"Fail"| ERR
@@ -386,6 +411,8 @@ erDiagram
 
 - *(example)* The GHCN-Daily yearly files are reachable from the course server.
 - *(example)* A station with no observation row on a date is treated as not reporting, not as a dry day.
+- If one station reports a severe weather event (e.g. heavy snow) in a county and passes automated quality checks, then it is assumed that a severe weather event has occurred in that county for that day, even if other stations within the county do not record severe weather on that day. 
+- The yearly county populations estimate from the US Census Bureau is reliable, and there is little to no change in county population from month to month.
 
 ## Dependencies
 
@@ -410,11 +437,17 @@ erDiagram
 
 *(example)* **Observations get their own table**, one row per station per date, rather than one column per measurement type in a "long" table. Most client queries compare temperature and precipitation on the same day, which a long table would turn into a self-join. Enforced by `UNIQUE (station_id, date)`.
 
+We chose to filter GHCN daily meteorological data for observations at U.S. Cooperative Observer Network (USC) and U.S. Weather Bureau / National Weather Service (USW) stations. This was due to the meteorological data being vast and most weather stations being temporary volunteer rain gauges, which are largely unhelpful for answering the second client query about severe weather exposure. USC and USW stations usually record every day and have the equipment to measure different kinds of severe weather. We searched specifically for measurements of precipitation, snow, thunder, hail, and heavy wind, since these are clear examples of severe weather that may damage buildings or structures, which would be of interest to a Propety and Casulaty firm. This approach means ignoring data on other weather elements, like sand, which were considered not as relevant to the client's needs. That said, the `load_ghcn_daily.py` script has variables that define the target stations and target weather elements at the top, and these can be adjusted as one sees fit. 
+
+GHCN daily meteorological data are rearranged from a long-format table, with one row per measurement of a meteorological variable at one station on a day, to a wide-format table, with one row per station per date with measurements of chosen meteorological variables. We rejected keeping GHCN daily meteorological data in long format, because the long-format table consisted of around 50 million rows which would use up a significant amount of storage and slow down any queries that utilize the table. Pivoting to a wide table reduces the table size by around 75% while keeping all the essential data.  
+
 ## Known issues and limitations
 
 > Everything a receiver should know before trusting a result: proxy measures (named as proxies), limitations, and unfinished work. Be specific.
 
 - *(example)* The current year is partial; compare it with earlier years only by month, and only for complete months.
+
+Regarding the calculation of seasonal severe weather exposure, our methodology assumes that a severe weather event recorded at any station in a county exposes all property in that county equally and weights every event type equally; in reality, certain neighborhoods might be more vulnerable to severe weather events than other neighborhoods, and specific types of severe weather may be more damaging to buildings. Another limitation is that a severe weather event is counted if it is observed in a county by a weather station on a day, but we do not know the duration of the event. We also weigh each event equally so long as a measurement passes a predefined threshold (e.g. over 20 m/s of wind), when it may be the case that a particularly severe event may be more damaging and perhaps deserves a greater weight. 
 
 ------------------------------------------------------------------------
 
@@ -437,6 +470,377 @@ erDiagram
 | `lat` | Latitude | GHCN station list | DOUBLE PRECISION |  | degrees |
 | `lon` | Longitude; negative in the U.S. | GHCN station list | DOUBLE PRECISION |  | degrees |
 | `elevation` | Elevation; missing for some stations | GHCN station list | NUMERIC |  | meters |
+
+## Database table: `stations`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | U.S. NWS or Co-op weather stations with geographic and county metadata |
+| **Row unit**      | One US NWS or Co-op weather station |
+| **Primary key**   | `station_id` |
+| **Referenced by** | `ghcn_inventory.station_id`, `ghcn_daily_wide.station_id` |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `station_id` | GHCN station ID | GHCN station list | TEXT | X | |
+| `name` | Station name | GHCN station list | TEXT | | |
+| `state` | Two-letter uppercase state code; can be missing | GHCN station list | CHAR(2) | | |
+| `fips` | 5-digit county FIPS code | GHCN station list / spatial join | VARCHAR(5) | | |
+| `lat` | Latitude (-90 to 90) | GHCN station list | DOUBLE PRECISION | | degrees |
+| `lon` | Longitude (-180 to 180) | GHCN station list | DOUBLE PRECISION | | degrees |
+| `elevation` | Station elevation; missing for some stations | GHCN station list | NUMERIC(7, 2) | | meters |
+
+## Database table: `ghcn_inventory`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Availability ranges (first and last year) for meteorological elements recorded at each GHCN station |
+| **Row unit**      | One station and one meteorological variable |
+| **Primary key**   | `(station_id, element)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `station_id` | GHCN station ID (references `stations.station_id`) | GHCN inventory | TEXT | X | |
+| `lat` | Latitude (-90 to 90) | GHCN inventory | DOUBLE PRECISION | | degrees |
+| `lon` | Longitude (-180 to 180) | GHCN inventory | DOUBLE PRECISION | | degrees |
+| `element` | Meteorological element code (e.g., `TMAX`, `PRCP`) | GHCN inventory | TEXT | X | |
+| `first_year` | First year element was recorded (>= 1750) | GHCN inventory | INTEGER | | year |
+| `last_year` | Last year element was recorded (>= `first_year`) | GHCN inventory | INTEGER | | year |
+
+## Database table: `ingestion_runs`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Audit log of data ingestion pipeline executions (`src/refresh.py`) |
+| **Row unit**      | One run of `src/refresh.py` |
+| **Primary key**   | `run_id` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `run_id` | Auto-incrementing unique run identifier | `src/refresh.py` | BIGINT | X | |
+| `started_at` | Timestamp when the ingestion run started | `src/refresh.py` | TIMESTAMPTZ | | |
+| `source` | Name or identifier of the ingested data source | `src/refresh.py` | TEXT | | |
+| `rows_staged` | Number of rows staged during the run | `src/refresh.py` | INTEGER | | rows |
+| `rows_inserted` | Number of new rows inserted | `src/refresh.py` | INTEGER | | rows |
+| `rows_updated` | Number of existing rows updated | `src/refresh.py` | INTEGER | | rows |
+
+## Database table: `storm_details_60yr`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Historical severe weather event details from the NOAA Storm Events Database (1950–2026) |
+| **Row unit**      | One storm event |
+| **Primary key**   | `event_id` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `begin_yearmonth` | Year and month event began (YYYYMM) | NOAA Storm Events | INTEGER | | |
+| `begin_day` | Day of month event began | NOAA Storm Events | INTEGER | | days |
+| `begin_time` | Local time event began (HHMM) | NOAA Storm Events | TEXT | | |
+| `end_yearmonth` | Year and month event ended (YYYYMM) | NOAA Storm Events | INTEGER | | |
+| `end_day` | Day of month event ended | NOAA Storm Events | INTEGER | | days |
+| `end_time` | Local time event ended (HHMM) | NOAA Storm Events | TEXT | | |
+| `episode_id` | ID assigned by NWS to denote a broader weather episode | NOAA Storm Events | BIGINT | | |
+| `event_id` | Unique ID assigned by NWS to the specific storm event | NOAA Storm Events | BIGINT | X | |
+| `state` | State name where the event occurred | NOAA Storm Events | TEXT | | |
+| `state_fips` | 2-digit FIPS code for the state | NOAA Storm Events | TEXT | | |
+| `year` | Four-digit year of the event | NOAA Storm Events | INTEGER | | year |
+| `month_name` | Name of the month of the event | NOAA Storm Events | TEXT | | |
+| `event_type` | Classification of storm event (e.g., Tornado, Hail, Flash Flood) | NOAA Storm Events | TEXT | | |
+| `cz_type` | Indicates whether location is County (`C`) or NWS Public Forecast Zone (`Z`) | NOAA Storm Events | TEXT | | |
+| `cz_fips` | FIPS code assigned to the county or NWS forecast zone | NOAA Storm Events | TEXT | | |
+| `cz_name` | County or NWS forecast zone name | NOAA Storm Events | TEXT | | |
+| `wfo` | NWS Weather Forecast Office reporting the event | NOAA Storm Events | TEXT | | |
+| `begin_date_time` | Formatted start date and time string | NOAA Storm Events | TEXT | | |
+| `cz_timezone` | Time zone of the county or zone | NOAA Storm Events | TEXT | | |
+| `end_date_time` | Formatted end date and time string | NOAA Storm Events | TEXT | | |
+| `injuries_direct` | Direct injuries caused by the event | NOAA Storm Events | INTEGER | | people |
+| `injuries_indirect` | Indirect injuries caused by the event | NOAA Storm Events | INTEGER | | people |
+| `deaths_direct` | Direct fatalities caused by the event | NOAA Storm Events | INTEGER | | people |
+| `deaths_indirect` | Indirect fatalities caused by the event | NOAA Storm Events | INTEGER | | people |
+| `damage_property` | Estimated property damage | NOAA Storm Events | TEXT | | USD |
+| `damage_crops` | Estimated crop damage | NOAA Storm Events | TEXT | | USD |
+| `source` | Source reporting the weather event | NOAA Storm Events | TEXT | | |
+| `magnitude` | Measured magnitude of the event (e.g., wind speed or hail size) | NOAA Storm Events | TEXT | | knots / inches |
+| `magnitude_type` | Type of wind measurement (e.g., `EG` = Estimated Gust, `MG` = Measured Gust) | NOAA Storm Events | TEXT | | |
+| `flood_cause` | Reported cause of flooding | NOAA Storm Events | TEXT | | |
+| `category` | Hurricane/tropical storm Saffir-Simpson category | NOAA Storm Events | TEXT | | |
+| `tor_f_scale` | Fujita or Enhanced Fujita tornado rating | NOAA Storm Events | TEXT | | |
+| `tor_length` | Length of tornado path | NOAA Storm Events | TEXT | | miles |
+| `tor_width` | Maximum width of tornado path | NOAA Storm Events | TEXT | | yards |
+| `tor_other_wfo` | Next NWS WFO if tornado crossed WFO boundaries | NOAA Storm Events | TEXT | | |
+| `tor_other_cz_state` | Next state if tornado crossed state boundaries | NOAA Storm Events | TEXT | | |
+| `tor_other_cz_fips` | Next county/zone FIPS if tornado crossed boundaries | NOAA Storm Events | TEXT | | |
+| `tor_other_cz_name` | Next county/zone name if tornado crossed boundaries | NOAA Storm Events | TEXT | | |
+| `begin_range` | Distance from reference location at event start | NOAA Storm Events | TEXT | | miles |
+| `begin_azimuth` | Compass direction from reference location at event start | NOAA Storm Events | TEXT | | |
+| `begin_location` | Reference city/town at event start | NOAA Storm Events | TEXT | | |
+| `end_range` | Distance from reference location at event end | NOAA Storm Events | TEXT | | miles |
+| `end_azimuth` | Compass direction from reference location at event end | NOAA Storm Events | TEXT | | |
+| `end_location` | Reference city/town at event end | NOAA Storm Events | TEXT | | |
+| `begin_lat` | Starting latitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `begin_lon` | Starting longitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `end_lat` | Ending latitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `end_lon` | Ending longitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `episode_narrative` | Detailed narrative description of the overarching weather episode | NOAA Storm Events | TEXT | | |
+| `event_narrative` | Detailed narrative description of the specific storm event | NOAA Storm Events | TEXT | | |
+| `data_source` | Origin system for the storm data record | NOAA Storm Events | TEXT | | |
+
+## Database table: `storm_details_10yr`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Severe weather event details from the NOAA Storm Events Database (2015–2025); inherits identical structure from `storm_details_60yr` |
+| **Row unit**      | One storm event |
+| **Primary key**   | `event_id` |
+| **Referenced by** | `storm_fatalities_10yr.event_id`, `storm_locations_10yr.event_id` |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `begin_yearmonth` | Year and month event began (YYYYMM) | NOAA Storm Events | INTEGER | | |
+| `begin_day` | Day of month event began | NOAA Storm Events | INTEGER | | days |
+| `begin_time` | Local time event began (HHMM) | NOAA Storm Events | TEXT | | |
+| `end_yearmonth` | Year and month event ended (YYYYMM) | NOAA Storm Events | INTEGER | | |
+| `end_day` | Day of month event ended | NOAA Storm Events | INTEGER | | days |
+| `end_time` | Local time event ended (HHMM) | NOAA Storm Events | TEXT | | |
+| `episode_id` | ID assigned by NWS to denote a broader weather episode | NOAA Storm Events | BIGINT | | |
+| `event_id` | Unique ID assigned by NWS to the specific storm event | NOAA Storm Events | BIGINT | X | |
+| `state` | State name where the event occurred | NOAA Storm Events | TEXT | | |
+| `state_fips` | 2-digit FIPS code for the state | NOAA Storm Events | TEXT | | |
+| `year` | Four-digit year of the event | NOAA Storm Events | INTEGER | | year |
+| `month_name` | Name of the month of the event | NOAA Storm Events | TEXT | | |
+| `event_type` | Classification of storm event | NOAA Storm Events | TEXT | | |
+| `cz_type` | Indicates whether location is County (`C`) or NWS Public Forecast Zone (`Z`) | NOAA Storm Events | TEXT | | |
+| `cz_fips` | FIPS code assigned to the county or NWS forecast zone | NOAA Storm Events | TEXT | | |
+| `cz_name` | County or NWS forecast zone name | NOAA Storm Events | TEXT | | |
+| `wfo` | NWS Weather Forecast Office reporting the event | NOAA Storm Events | TEXT | | |
+| `begin_date_time` | Formatted start date and time string | NOAA Storm Events | TEXT | | |
+| `cz_timezone` | Time zone of the county or zone | NOAA Storm Events | TEXT | | |
+| `end_date_time` | Formatted end date and time string | NOAA Storm Events | TEXT | | |
+| `injuries_direct` | Direct injuries caused by the event | NOAA Storm Events | INTEGER | | people |
+| `injuries_indirect` | Indirect injuries caused by the event | NOAA Storm Events | INTEGER | | people |
+| `deaths_direct` | Direct fatalities caused by the event | NOAA Storm Events | INTEGER | | people |
+| `deaths_indirect` | Indirect fatalities caused by the event | NOAA Storm Events | INTEGER | | people |
+| `damage_property` | Estimated property damage | NOAA Storm Events | TEXT | | USD |
+| `damage_crops` | Estimated crop damage | NOAA Storm Events | TEXT | | USD |
+| `source` | Source reporting the weather event | NOAA Storm Events | TEXT | | |
+| `magnitude` | Measured magnitude of the event | NOAA Storm Events | TEXT | | knots / inches |
+| `magnitude_type` | Type of wind measurement (`EG`, `MG`, etc.) | NOAA Storm Events | TEXT | | |
+| `flood_cause` | Reported cause of flooding | NOAA Storm Events | TEXT | | |
+| `category` | Hurricane/tropical storm Saffir-Simpson category | NOAA Storm Events | TEXT | | |
+| `tor_f_scale` | Fujita or Enhanced Fujita tornado rating | NOAA Storm Events | TEXT | | |
+| `tor_length` | Length of tornado path | NOAA Storm Events | TEXT | | miles |
+| `tor_width` | Maximum width of tornado path | NOAA Storm Events | TEXT | | yards |
+| `tor_other_wfo` | Next NWS WFO if tornado crossed WFO boundaries | NOAA Storm Events | TEXT | | |
+| `tor_other_cz_state` | Next state if tornado crossed state boundaries | NOAA Storm Events | TEXT | | |
+| `tor_other_cz_fips` | Next county/zone FIPS if tornado crossed boundaries | NOAA Storm Events | TEXT | | |
+| `tor_other_cz_name` | Next county/zone name if tornado crossed boundaries | NOAA Storm Events | TEXT | | |
+| `begin_range` | Distance from reference location at event start | NOAA Storm Events | TEXT | | miles |
+| `begin_azimuth` | Compass direction from reference location at event start | NOAA Storm Events | TEXT | | |
+| `begin_location` | Reference city/town at event start | NOAA Storm Events | TEXT | | |
+| `end_range` | Distance from reference location at event end | NOAA Storm Events | TEXT | | miles |
+| `end_azimuth` | Compass direction from reference location at event end | NOAA Storm Events | TEXT | | |
+| `end_location` | Reference city/town at event end | NOAA Storm Events | TEXT | | |
+| `begin_lat` | Starting latitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `begin_lon` | Starting longitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `end_lat` | Ending latitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `end_lon` | Ending longitude of the event | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `episode_narrative` | Detailed narrative description of the overarching weather episode | NOAA Storm Events | TEXT | | |
+| `event_narrative` | Detailed narrative description of the specific storm event | NOAA Storm Events | TEXT | | |
+| `data_source` | Origin system for the storm data record | NOAA Storm Events | TEXT | | |
+
+## Database table: `storm_fatalities_10yr`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Individual fatality records linked to severe weather events in the NOAA Storm Events Database (2015–2025) |
+| **Row unit**      | One fatality |
+| **Primary key**   | `fatality_id` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `fat_yearmonth` | Year and month of fatality (YYYYMM) | NOAA Storm Events | INTEGER | | |
+| `fat_day` | Day of month of fatality | NOAA Storm Events | INTEGER | | days |
+| `fat_time` | Time of fatality (HHMM) | NOAA Storm Events | TEXT | | |
+| `fatality_id` | Unique ID assigned by NWS to the fatality record | NOAA Storm Events | BIGINT | X | |
+| `event_id` | Associated storm event ID (references `storm_details_10yr.event_id`) | NOAA Storm Events | BIGINT | | |
+| `fatality_type` | Indicates Direct (`D`) or Indirect (`I`) fatality | NOAA Storm Events | TEXT | | |
+| `fatality_date` | Formatted date and time of fatality | NOAA Storm Events | TEXT | | |
+| `fatality_age` | Age of the deceased | NOAA Storm Events | INTEGER | | years |
+| `fatality_sex` | Sex of the deceased | NOAA Storm Events | TEXT | | |
+| `fatality_location` | Setting/location where fatality occurred (e.g., Vehicle, Permanent Home) | NOAA Storm Events | TEXT | | |
+| `event_yearmonth` | Year and month of the parent storm event (YYYYMM) | NOAA Storm Events | INTEGER | | |
+
+## Database table: `storm_locations_10yr`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Geographic coordinates and reference points associated with storm events (2015–2025) |
+| **Row unit**      | One event location |
+| **Primary key**   | `(event_id, location_index)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `yearmonth` | Year and month of event (YYYYMM) | NOAA Storm Events | INTEGER | | |
+| `episode_id` | ID assigned by NWS to the broader weather episode | NOAA Storm Events | BIGINT | | |
+| `event_id` | Associated storm event ID (references `storm_details_10yr.event_id`) | NOAA Storm Events | BIGINT | X | |
+| `location_index` | Sequential index for multiple points describing a single event | NOAA Storm Events | INTEGER | X | |
+| `range` | Distance from the reference city/town | NOAA Storm Events | NUMERIC | | miles |
+| `azimuth` | Compass direction from the reference city/town | NOAA Storm Events | TEXT | | |
+| `location` | Name of the reference city or town | NOAA Storm Events | TEXT | | |
+| `latitude` | Latitude of the event point | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `longitude` | Longitude of the event point | NOAA Storm Events | DOUBLE PRECISION | | degrees |
+| `lat2` | Secondary latitude format string | NOAA Storm Events | TEXT | | |
+| `lon2` | Secondary longitude format string | NOAA Storm Events | TEXT | | |
+
+## Database table: `ghcn_daily_5yrs`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Raw long-format GHCN-Daily weather observations over 5 years; staged here before pivoting into `ghcn_daily_wide` |
+| **Row unit**      | One daily weather measurement of one meteorological variable at one station on one day |
+| **Primary key**   | `(station_id, obs_date, element)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `station_id` | GHCN station ID | GHCN-Daily | VARCHAR(11) | X | |
+| `obs_date` | Observation date | GHCN-Daily | DATE | X | |
+| `element` | 4-character meteorological variable code (e.g., `TMAX`, `PRCP`) | GHCN-Daily | VARCHAR(4) | X | |
+| `value` | Measured value (scaled integer per GHCN specification) | GHCN-Daily | INTEGER | | element-dependent |
+| `m_flag` | Measurement flag | GHCN-Daily | VARCHAR(1) | | |
+| `q_flag` | Quality flag | GHCN-Daily | VARCHAR(1) | | |
+| `s_flag` | Source flag | GHCN-Daily | VARCHAR(1) | | |
+| `obs_time` | Time of observation (HHMM) | GHCN-Daily | VARCHAR(4) | | |
+
+## Database table: `zillow_county_monthly`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Monthly Zillow Home Value Index (ZHVI) across all home types by U.S. county |
+| **Row unit**      | Zillow Home Value Index (ZHVI) for all homes in one county for one month |
+| **Primary key**   | `(region_id, obs_date)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `region_id` | Zillow unique region identifier | Zillow Research | INTEGER | X | |
+| `fips` | 5-digit state + county FIPS code (e.g., `06037`) | Zillow Research | VARCHAR(5) | | |
+| `region_name` | County name (e.g., `Los Angeles County`) | Zillow Research | TEXT | | |
+| `state` | Two-letter state abbreviation | Zillow Research | CHAR(2) | | |
+| `metro` | Associated metropolitan statistical area name | Zillow Research | TEXT | | |
+| `size_rank` | Zillow market size rank | Zillow Research | INTEGER | | |
+| `obs_date` | Observation date (last day of the month) | Zillow Research | DATE | X | |
+| `zhvi` | Zillow Home Value Index | Zillow Research | NUMERIC(12, 2) | | USD |
+
+## Database table: `county_population`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Annual U.S. county population estimates |
+| **Row unit**      | US Census Bureau annual population estimate for one county for one year |
+| **Primary key**   | `(fips, obs_year)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `fips` | 5-digit state + county FIPS code | US Census Bureau | VARCHAR(5) | X | |
+| `obs_year` | Calendar year of population estimate | US Census Bureau | INTEGER | X | year |
+| `state_name` | State name | US Census Bureau | TEXT | | |
+| `county_name` | County name | US Census Bureau | TEXT | | |
+| `population` | Estimated total county population | US Census Bureau | INTEGER | | people |
+
+## Database table: `ghcn_daily_wide`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Pivoted wide-format GHCN-Daily weather observations (2021–2026), range-partitioned annually by `obs_date` |
+| **Row unit**      | One station on one day with all meteorological measurements |
+| **Primary key**   | `(station_id, obs_date)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `station_id` | GHCN station ID (references `stations.station_id`) | GHCN-Daily (transformed) | VARCHAR(11) | X | |
+| `obs_date` | Observation date (partition key, 2021–2026) | GHCN-Daily (transformed) | DATE | X | |
+| `tmax` | Maximum daily temperature (>= `tmin`) | GHCN-Daily (transformed) | INTEGER | | tenths of °C |
+| `tmin` | Minimum daily temperature (<= `tmax`) | GHCN-Daily (transformed) | INTEGER | | tenths of °C |
+| `prcp` | Daily precipitation (>= 0) | GHCN-Daily (transformed) | INTEGER | | tenths of mm |
+| `snow` | Daily snowfall (>= 0) | GHCN-Daily (transformed) | INTEGER | | mm |
+| `wt03` | Weather type flag: thunder | GHCN-Daily (transformed) | INTEGER | | |
+| `wt05` | Weather type flag: hail | GHCN-Daily (transformed) | INTEGER | | |
+| `wsf5` | Fastest 5-second wind speed (>= 0) | GHCN-Daily (transformed) | INTEGER | | tenths of m/s |
+
+## Database table: `state_seasonal_weather_exposure`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Aggregated seasonal exposure of population and property value to severe weather hazards by U.S. state (2021–2026) |
+| **Row unit**      | All types of severe weather exposure to people and property in one state in one season of one year |
+| **Primary key**   | `(state_name, obs_year, season)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `state_name` | State name | Derived (GHCN + Census + Zillow) | TEXT | X | |
+| `obs_year` | Observation year (2021–2026) | Derived (GHCN + Census + Zillow) | INTEGER | X | year |
+| `season` | Meteorological season (`1_Winter`, `2_Spring`, `3_Summer`, `4_Fall`) | Derived (GHCN + Census + Zillow) | TEXT | X | |
+| `total_state_population` | Total population of the state (> 0) | Derived (US Census Bureau) | BIGINT | | people |
+| `hail_person_days` | Cumulative person-days exposed to hail | Derived | NUMERIC | | person-days |
+| `thunder_person_days` | Cumulative person-days exposed to thunder | Derived | NUMERIC | | person-days |
+| `wind_person_days` | Cumulative person-days exposed to high wind | Derived | NUMERIC | | person-days |
+| `rain_person_days` | Cumulative person-days exposed to heavy rain | Derived | NUMERIC | | person-days |
+| `snow_person_days` | Cumulative person-days exposed to snow | Derived | NUMERIC | | person-days |
+| `total_person_days` | Total person-days exposed across all weather hazards | Derived | NUMERIC | | person-days |
+| `hail_dollar_days` | Cumulative home value dollar-days exposed to hail | Derived | NUMERIC | | USD-days |
+| `thunder_dollar_days` | Cumulative home value dollar-days exposed to thunder | Derived | NUMERIC | | USD-days |
+| `wind_dollar_days` | Cumulative home value dollar-days exposed to high wind | Derived | NUMERIC | | USD-days |
+| `rain_dollar_days` | Cumulative home value dollar-days exposed to heavy rain | Derived | NUMERIC | | USD-days |
+| `snow_dollar_days` | Cumulative home value dollar-days exposed to snow | Derived | NUMERIC | | USD-days |
+| `total_dollar_days` | Total home value dollar-days exposed across all weather hazards | Derived | NUMERIC | | USD-days |
+
+## Database table: `acs_county`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | American Community Survey (ACS) 5-year estimates of county population and median home value |
+| **Row unit**      | One county in one ACS 5-year release |
+| **Primary key**   | `(fips, acs_year)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `fips` | 5-digit county FIPS code | US Census ACS 5-Year (`src/load_acs.py`) | VARCHAR(5) | X | |
+| `acs_year` | Final year of the 5-year ACS release period (>= 2009, e.g., 2024 = 2020–2024) | US Census ACS 5-Year (`src/load_acs.py`) | INTEGER | X | year |
+| `population` | Total population estimate (`B01003_001`) | US Census ACS 5-Year (`src/load_acs.py`) | INTEGER | | people |
+| `population_moe` | Margin of error for population estimate; NULL when unavailable | US Census ACS 5-Year (`src/load_acs.py`) | INTEGER | | people |
+| `median_home_value` | Median owner-occupied home value (`B25077_001`); NULL when suppressed | US Census ACS 5-Year (`src/load_acs.py`) | INTEGER | | USD |
+| `median_home_value_moe` | Margin of error for median home value | US Census ACS 5-Year (`src/load_acs.py`) | INTEGER | | USD |
+
+## Database table: `nws_zone_county`
+
+|                   |                                                        |
+|-------------------|--------------------------------------------------------|
+| **Description**   | Historical crosswalk mapping NWS public forecast zones to U.S. counties across file vintages |
+| **Row unit**      | One NWS public forecast zone and one county it covers, in one version of the zone-county file |
+| **Primary key**   | `(vintage, state_fips, zone, fips)` |
+| **Referenced by** | |
+
+| Field | Description | Data source | Data type | Key | Units |
+|---|---|---|---|---|---|
+| `vintage` | Effective date of the NWS zone-county correlation file | NWS Zone-County File (`src/load_nws_zones.py`) | DATE | X | |
+| `state_abbr` | Two-letter state abbreviation | NWS Zone-County File (`src/load_nws_zones.py`) | CHAR(2) | | |
+| `state_fips` | 2-digit FIPS code of the zone's state (may differ from county's state) | NWS Zone-County File (`src/load_nws_zones.py`) | CHAR(2) | X | |
+| `zone` | 3-digit NWS forecast zone number (0–999) | NWS Zone-County File (`src/load_nws_zones.py`) | INTEGER | X | |
+| `zone_name` | Name of the NWS forecast zone | NWS Zone-County File (`src/load_nws_zones.py`) | TEXT | | |
+| `cwa` | County Warning Area (NWS office responsible for the zone) | NWS Zone-County File (`src/load_nws_zones.py`) | TEXT | | |
+| `fips` | 5-digit county FIPS code covered by the zone | NWS Zone-County File (`src/load_nws_zones.py`) | VARCHAR(5) | X | |
+| `county_name` | Name of the county covered by the zone | NWS Zone-County File (`src/load_nws_zones.py`) | TEXT | | |
 
 ## Program: `src/refresh.py` (example)
 
@@ -465,7 +869,7 @@ erDiagram
 | **Description** | Pulls new monthly Zillow All Homes by County data and appends them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
-| **Parameters** | `--team`, `--start`, `--end` (exclusive), `--dry-run` |
+| **Parameters** | `--team`, `--start`, `--end` (exclusive), `--dry-run`, `--skip-download` |
 | **Output** | Prints rows staged, inserted, and updated. E.g. "3070 rows staged, 0 inserted, 0 updated." Adds a row to `ingestion_runs` |
 
 **Pseudocode**
@@ -501,12 +905,12 @@ erDiagram
 | **Description** | Pulls yearly US Census county population estimates and upserts them safely |
 | **Type** | Python command (extract, transform, load) |
 | **Status** | In production |
-| **Parameters** | `--team`, `--csv`, `--start-year`, `--end-year` (inclusive), `--dry-run` |
+| **Parameters** | `--team`, `--csv`, `--start-year`, `--end-year` (inclusive), `--dry-run`, `--skip-download` |
 | **Output** | Prints rows staged, inserted, and updated; adds a row to `ingestion_runs` |
 
 **Pseudocode**
 
-1.  **Fetch:** read the census CSV, filter for county-level rows, build a 5-digit FIPS code from the state and county codes, and convert the wide-format `POPESTIMATE<YYYY>` columns into long-format rows.
+1.  **Fetch:** download and read the census CSV, filter for county-level rows, build a 5-digit FIPS code from the state and county codes, and convert the wide-format yearly columns into long-format rows.
 2.  **Stage:** copy the rows into a temporary staging table `stage_county_population`.
 3.  **Validate:** check staging table for duplicate `(fips, obs_year)` keys, invalid 5-digit FIPS codes, missing or out-of-range years, missing state or county names, and missing or negative population values. If any check fails, roll back the entire transaction so that nothing changes.
 4.  **Merge:** insert new rows and update changed ones in `county_population`, matched on `(fips, obs_year)`. Running the refresh again changes nothing.
@@ -532,6 +936,42 @@ erDiagram
 4.  **Merge:** insert new rows and update changed ones in `ghcn_daily_wide`, matched on `(station_id, obs_date)`. Running the refresh again changes nothing.
 5.  **Log:** record the source name and counts of staged, inserted, and updated rows in `ingestion_runs`.
 
+## Program: `src/refresh_nws.py`
+
+|  |  |
+|----|----|
+| **Description** | Pulls NWS zone-to-county correlation files and upserts them safely |
+| **Type** | Python command (extract, transform, load) |
+| **Status** | In production |
+| **Parameters** | `--team`, `--dry-run`, `--skip-download` |
+| **Output** | Prints rows staged, inserted, and updated for `nws_zone_county`; adds a row to `ingestion_runs` |
+
+**Pseudocode**
+
+1.  **Fetch:** download the configured NWS `.dbx` correlation files (unless `--skip-download` is passed), parse pipe-delimited rows, infer each zone's 2-digit state FIPS code from majority county state membership, and pair each vintage date with `(state_fips, zone, fips)`[cite: 26].
+2.  **Stage:** copy the rows into a temporary `stage_nws_zone_county` table.
+3.  **Validate:** count duplicate `(vintage, state_fips, zone, fips)` keys, invalid 2-digit state FIPS codes, invalid 5-digit county FIPS codes, out-of-range zone numbers (`0`–`999`), and missing zone or county names. If any check fails, the transaction rolls back and nothing changes.
+4.  **Merge:** insert new rows and update changed ones in `nws_zone_county` matched on `(vintage, state_fips, zone, fips)`. An identical rerun changes nothing.
+5.  **Log:** record the refresh in `ingestion_runs` along with the numbers of rows staged, inserted, and updated.
+
+## Program: `src/refresh_acs.py`
+
+|  |  |
+|----|----|
+| **Description** | Pulls Census ACS 5-year county population and median home value files and upserts them safely |
+| **Type** | Python command (extract, transform, load) |
+| **Status** | In production |
+| **Parameters** | `--team`, `--years`, `--dry-run`, `--skip-download` |
+| **Output** | Prints rows staged, inserted, and updated for `acs_county`; adds a row to `ingestion_runs` |
+
+**Pseudocode**
+
+1.  **Fetch:** download `acsdt5y<year>-b01003.dat` (population) and `acsdt5y<year>-b25077.dat` (median home value) for each requested year (unless `--skip-download` is passed), filter for county rows (`0500000US`), convert negative Census suppression codes to `NULL`, and join estimates and margins of error by `(fips, acs_year)`[cite: 27].
+2.  **Stage:** copy the rows into a temporary `stage_acs` table.
+3.  **Validate:** count duplicate `(fips, acs_year)` keys, missing or negative population values, invalid 5-digit county FIPS codes, and years with fewer than 3,000 counties[cite: 27]. If any check fails, the transaction rolls back and nothing changes[cite: 27].
+4.  **Merge:** insert new rows and update changed ones in `acs_county` matched on `(fips, acs_year)`. An identical rerun changes nothing[cite: 27].
+5.  **Log:** record the refresh in `ingestion_runs` along with the numbers of rows staged, inserted, and updated[cite: 27].
+
 ## Program: `src/load_zillow.py`
 
 |  |  |
@@ -544,7 +984,7 @@ erDiagram
 
 **Pseudocode**
 
-1.  **Fetch:** read the Zillow CSV, build 5-digit FIPS codes from state codes and municipal codes, convert the monthly columns into long-format rows, drop rows with missing Zillow values, round values to 2 decimal places, and filter for dates from `2021-01-01` onward.
+1.  **Fetch:** download and read the Zillow CSV, build 5-digit FIPS codes from state codes and municipal codes, convert the monthly columns into long-format rows, drop rows with missing Zillow values, round values to 2 decimal places, and filter for dates from `2021-01-01` onward.
 2.  **Truncate:** delete all existing rows in `zillow_county_monthly`.
 3.  **Load:** bulk-copy the prepared rows directly into `zillow_county_monthly` via `COPY FROM STDIN`.
 

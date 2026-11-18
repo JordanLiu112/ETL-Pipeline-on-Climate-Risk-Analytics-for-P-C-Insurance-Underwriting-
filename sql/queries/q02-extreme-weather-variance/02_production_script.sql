@@ -5,11 +5,15 @@
 -- Excludes:   precise duration of severe weather event and the exact heighborhoods or buildings affected by the event
 -- Test:       sql/tests/t02-refresh-ghcn-wide.sql
 
+-- Note: The state_seasonal_weather_exposure table answers client query 2. Rerun this script to
+-- update it after running these 4 refresh scripts: refresh_census, refresh_stations_and_inventory,
+-- refresh_ghcn_daily, and refresh_zillow
 
 SET ROLE comet_write;
 SET search_path = comet, course, public;
 
--- This will take about 2 minutes to run but is key to answering the second client query
+-- Time to run: 1-2 minutes
+
 -- Increase working memory
 SET work_mem = '256MB';
 -- Enable parallel query workers to scan 10M rows across multiple CPU cores
@@ -104,6 +108,33 @@ GROUP BY fips, obs_year, season;
 --FROM stations
 --WHERE fips IS NULL;
 
+-- Precompute seasonal Zillow ZHVI so both population and property exposure filter on the exact same counties
+DROP TABLE IF EXISTS temp_county_seasonal_zhvi;
+
+CREATE TEMP TABLE IF NOT EXISTS temp_county_seasonal_zhvi AS
+SELECT 
+    fips,
+    EXTRACT(YEAR FROM obs_date)::INT AS obs_year,
+    CASE 
+        WHEN EXTRACT(MONTH FROM obs_date) IN (12, 1, 2) THEN '1_Winter'
+        WHEN EXTRACT(MONTH FROM obs_date) IN (3, 4, 5)  THEN '2_Spring'
+        WHEN EXTRACT(MONTH FROM obs_date) IN (6, 7, 8)  THEN '3_Summer'
+        ELSE '4_Fall'
+    END AS season,
+    AVG(zhvi) AS avg_seasonal_zhvi
+FROM comet.zillow_county_monthly
+GROUP BY 
+    fips, 
+    EXTRACT(YEAR FROM obs_date),
+    CASE 
+        WHEN EXTRACT(MONTH FROM obs_date) IN (12, 1, 2) THEN '1_Winter'
+        WHEN EXTRACT(MONTH FROM obs_date) IN (3, 4, 5)  THEN '2_Spring'
+        WHEN EXTRACT(MONTH FROM obs_date) IN (6, 7, 8)  THEN '3_Summer'
+        ELSE '4_Fall'
+    END;
+
+CREATE INDEX IF NOT EXISTS idx_temp_zhvi ON temp_county_seasonal_zhvi (fips, obs_year, season);
+
 -- Step 2: Need to evaluate severe weather *exposure* to population or real estate value
 -- First temp table evaluates risk of a person encountering a severe weather day, joining on county and year
 -- To be precise it is the an upper-bound estimate of exposure that measures how many days of severe weather are expected to occur in the same county that a person from this state is in
@@ -132,7 +163,11 @@ SELECT
 FROM temp_seasonal_hazards c
 INNER JOIN comet.county_population p 
     ON c.fips = p.fips AND c.obs_year = p.obs_year
-WHERE p.population > 0
+INNER JOIN temp_county_seasonal_zhvi z 
+    ON c.fips = z.fips 
+   AND c.obs_year = z.obs_year 
+   AND c.season = z.season
+WHERE z.avg_seasonal_zhvi > 0 AND p.population > 0
 GROUP BY p.state_name, c.obs_year, c.season;
 
 CREATE INDEX IF NOT EXISTS idx_temp_pop_exp ON temp_state_pop_exposure (state_name, obs_year, season);
@@ -146,28 +181,6 @@ CREATE INDEX IF NOT EXISTS idx_temp_pop_exp ON temp_state_pop_exposure (state_na
 DROP TABLE IF EXISTS temp_state_value_exposure;
 
 CREATE TEMP TABLE IF NOT EXISTS temp_state_value_exposure AS
-WITH county_seasonal_zhvi AS (
-    SELECT 
-        fips,
-        EXTRACT(YEAR FROM obs_date)::INT AS obs_year,
-        CASE 
-            WHEN EXTRACT(MONTH FROM obs_date) IN (12, 1, 2) THEN '1_Winter'
-            WHEN EXTRACT(MONTH FROM obs_date) IN (3, 4, 5)  THEN '2_Spring'
-            WHEN EXTRACT(MONTH FROM obs_date) IN (6, 7, 8)  THEN '3_Summer'
-            ELSE '4_Fall'
-        END AS season,
-        AVG(zhvi) AS avg_seasonal_zhvi
-    FROM comet.zillow_county_monthly
-    GROUP BY 
-        fips, 
-        EXTRACT(YEAR FROM obs_date),
-        CASE 
-            WHEN EXTRACT(MONTH FROM obs_date) IN (12, 1, 2) THEN '1_Winter'
-            WHEN EXTRACT(MONTH FROM obs_date) IN (3, 4, 5)  THEN '2_Spring'
-            WHEN EXTRACT(MONTH FROM obs_date) IN (6, 7, 8)  THEN '3_Summer'
-            ELSE '4_Fall'
-        END
-)
 SELECT 
     p.state_name,
     c.obs_year,
@@ -186,7 +199,7 @@ SELECT
 FROM temp_seasonal_hazards c
 INNER JOIN comet.county_population p 
     ON c.fips = p.fips AND c.obs_year = p.obs_year
-INNER JOIN county_seasonal_zhvi z 
+INNER JOIN temp_county_seasonal_zhvi z 
     ON c.fips = z.fips 
    AND c.obs_year = z.obs_year 
    AND c.season = z.season
@@ -232,6 +245,3 @@ ORDER BY pop.state_name, pop.obs_year, pop.season;
 
 ALTER TABLE comet.state_seasonal_weather_exposure
     ADD PRIMARY KEY (state_name, obs_year, season);
-
--- Uncomment this if you want to view the full table
---SELECT * FROM state_seasonal_weather_exposure;
