@@ -65,6 +65,10 @@ editor_options:
 | `sql/queries/q02-extreme-weather-variance/02_production_script.sql` | Queries | SQL script that combines weather, station, population, and home value tables to build `state_seasonal_weather_exposure` |
 | `sql/queries/q03-billion-dollar-events-by-decade.sql` | Queries | Client query that tracks trends in billion-dollar storm events and episodes per decade from the 1960s to the 2020s |
 | `sql/queries/q04-damage-vs-fatalities-by-hazard.sql` | Queries | Client query that compares storm deaths against recorded property damage (2021–2025) to find hazards with under-counted damage |
+| `sql/tests/t01_noaa_60yr.sql` | Tests | Checks `storm_details_60yr` table for unique event IDs, valid years, and coverage of 2016–2025 records. |
+| `sql/tests/t01_noaa_dryrun.py` | Tests | Checks `refresh_noaa.py` dry-run mode to confirm table row counts and `ingestion_runs` logs remain unchanged. |
+| `sql/tests/t01_noaa_refresh.sql` | Tests | Checks `storm_details_10yr` and `storm_fatalities_10yr` tables for unique event IDs, matching dates, and valid parent links. |
+| `sql/tests/t01-q01-flood-property-damage.sql` | Tests | Checks flood damage calculations on sample data and validates `storm_details_10yr` inputs, returning zero rows when valid. |
 | `sql/tests/t02_geocoder_api.sql` | Tests | Checks `stations` table for NULL handling, empty updates, and coordinate-to-FIPS matching. |
 | `sql/tests/t02_load_ghcn.sql` | Tests | Checks `ghcn_daily_5yrs` table for estimated row counts before and after truncation. |
 | `sql/tests/t02_refresh_zillow.sql` | Tests | Checks `zillow_county_monthly` table and `ingestion_runs` log for row counts and plausible home values. |
@@ -87,45 +91,45 @@ editor_options:
 ```mermaid
 flowchart LR
     subgraph Sources["1. External Sources & Raw Files (data/raw/)"]
-        S1["NOAA GHCN-Daily\n(ghcnd-stations.txt, ghcnd-inventory.txt,\n2021–2026 .csv.gz)"]
-        S2["U.S. Census Geocoder API\n(geocoding.geo.census.gov)"]
-        S3["NOAA Storm Events\n(Details, Fatalities, Locations\n1966–2025 .csv.gz)"]
-        S4["Zillow ZHVI & Census Pop\n(County_zhvi_*.csv,\nco-est2025-alldata.csv)"]
-        S5["Census ACS 5-Yr & NWS GIS\n(acsdt5y*.dat, bp*.dbx)"]
+        S1["NOAA GHCN-Daily<br/>(ghcnd-stations.txt, ghcnd-inventory.txt,<br/>2021–2026 .csv.gz)"]
+        S2["U.S. Census Geocoder API<br/>(geocoding.geo.census.gov)"]
+        S3["NOAA Storm Events<br/>(Details, Fatalities, Locations<br/>1966–2025 .csv.gz)"]
+        S4["Zillow ZHVI & Census Pop<br/>(County_zhvi_*.csv,<br/>co-est2025-alldata.csv)"]
+        S5["Census ACS 5-Yr & NWS GIS<br/>(acsdt5y*.dat, bp*.dbx)"]
     end
 
     subgraph Ingest["2. Initial Loaders & Incremental Refresh Scripts"]
-        L1["load_stations_and_inventory.py\n& refresh_stations_and_inventory.py"]
-        L2["load_geocoder_api.py\n(20-thread lat/lon -> FIPS)"]
-        L3["load_ghcn_daily_2.py (2021–2026)\n& refresh_ghcn_daily.py (2026)"]
-        L4["load_csv.py & refresh_NOAA.py\n(10yr & 60yr details)"]
-        L5["load_zillow.py & refresh_zillow.py\n(Unpivot monthly columns -> long)"]
-        L6["load_census.py & refresh_census.py\n(Unpivot yearly columns -> long)"]
-        L7["load_acs.py & refresh_acs.py\n(Download & stage ACS 5-yr)"]
-        L8["load_nws_zones.py & refresh_nws.py\n(Download & stage zone-county)"]
-        STG[("Staging & Temp Tables\n(ghcn_daily_5yrs, stage_ghcn_long/wide,\nstage_stations/inventory, stage_noaa_*,\nstage_zillow/county_population,\nstage_acs, stage_nws_zone_county)")]
+        L1["load_stations_and_inventory.py<br/>& refresh_stations_and_inventory.py"]
+        L2["load_geocoder_api.py<br/>(20-thread lat/lon -> FIPS)"]
+        L3["load_ghcn_daily_2.py (2021–2026)<br/>& refresh_ghcn_daily.py (2026)"]
+        L4["load_csv.py & refresh_NOAA.py<br/>(10yr & 60yr details)"]
+        L5["load_zillow.py & refresh_zillow.py<br/>(Unpivot monthly columns -> long)"]
+        L6["load_census.py & refresh_census.py<br/>(Unpivot yearly columns -> long)"]
+        L7["load_acs.py & refresh_acs.py<br/>(Download & stage ACS 5-yr)"]
+        L8["load_nws_zones.py & refresh_nws.py<br/>(Download & stage zone-county)"]
+        STG[("Staging & Temp Tables<br/>(ghcn_daily_5yrs, stage_ghcn_long/wide,<br/>stage_stations/inventory, stage_noaa_*,<br/>stage_zillow/county_population,<br/>stage_acs, stage_nws_zone_county)")]
     end
 
     subgraph Validate["3. Validation & Integrity Gate"]
-        V{"Staging Checks & Constraints\n(Duplicate/NULL keys, valid FIPS,\ntmax >= tmin, prcp/snow >= 0,\nforeign key & year/range checks)"}
-        ERR["Stop & Roll Back\n(All-or-nothing transaction)"]
+        V{"Staging Checks & Constraints<br/>(Duplicate/NULL keys, valid FIPS,<br/>tmax >= tmin, prcp/snow >= 0,<br/>foreign key & year/range checks)"}
+        ERR["Stop & Roll Back<br/>(All-or-nothing transaction)"]
     end
 
     subgraph Trusted["4. Trusted PostgreSQL Schema (comet)"]
         T1[("stations & ghcn_inventory")]
-        T2[("ghcn_daily_wide\n(Partitioned 2021–2026)")]
-        T3[("storm_details_60yr / 10yr,\nstorm_fatalities_10yr,\nstorm_locations_10yr")]
-        T4[("zillow_county_monthly &\ncounty_population")]
-        T5[("acs_county &\nnws_zone_county")]
-        T6[("state_seasonal_weather_exposure\n(02_production_script.sql)")]
-        RUN[("ingestion_runs\n(Audit log)")]
+        T2[("ghcn_daily_wide<br/>(Partitioned 2021–2026)")]
+        T3[("storm_details_60yr / 10yr,<br/>storm_fatalities_10yr,<br/>storm_locations_10yr")]
+        T4[("zillow_county_monthly &<br/>county_population")]
+        T5[("acs_county &<br/>nws_zone_county")]
+        T6[("state_seasonal_weather_exposure<br/>(02_production_script.sql)")]
+        RUN[("ingestion_runs<br/>(Audit log)")]
     end
 
     subgraph Client["5. Analytical Queries & Client Reports"]
-        Q1["q01-flood-property-damage.sql\n& report_noaa.py\n(2016–2020 vs 2021–2025 floods)"]
-        Q2["02_production_script.sql\n& r02-report-exposure.py\n(Seasonal hazard & pricing index)"]
-        Q3["q03-billion-dollar-events-by-decade.sql\n(1960s–2020s $1B+ storm trends)"]
-        Q4["q04-damage-vs-fatalities-by-hazard.sql\n(Under-counted property damage)"]
+        Q1["q01-flood-property-damage.sql<br/>& report_noaa.py<br/>(2016–2020 vs 2021–2025 floods)"]
+        Q2["02_production_script.sql<br/>& r02-report-exposure.py<br/>(Seasonal hazard & pricing index)"]
+        Q3["q03-billion-dollar-events-by-decade.sql<br/>(1960s–2020s $1B+ storm trends)"]
+        Q4["q04-damage-vs-fatalities-by-hazard.sql<br/>(Under-counted property damage)"]
     end
 
     S1 --> L1 & L3 --> STG
@@ -133,7 +137,7 @@ flowchart LR
     S4 --> L5 & L6 --> STG
     S5 --> L7 & L8 --> STG
 
-    STG -->|"01_transform_ghcn_wide.sql\n& ON CONFLICT UPSERT"| V
+    STG -->|"01_transform_ghcn_wide.sql<br/>& ON CONFLICT UPSERT"| V
     V -->|"Fail"| ERR
     V -->|"Pass"| T1 & T2 & T3 & T4 & T5
     V -->|"Pass"| RUN
@@ -151,7 +155,7 @@ flowchart LR
 
 > Every table, its primary and foreign keys, and how the tables relate. Once your tables exist, compare it with VS Code's **Visualize Schema** on your team's schema: every line here should match a foreign key there.
 
-``` mermaid
+```mermaid
 erDiagram
     STATIONS ||--o{ GHCN_INVENTORY : "has inventory"
     STATIONS ||--o{ OBSERVATIONS : "records"
@@ -170,7 +174,7 @@ erDiagram
     }
 
     GHCN_INVENTORY {
-        text station_id PK, FK
+        text station_id PK,FK
         text element PK
         double_precision lat
         double_precision lon
@@ -188,7 +192,7 @@ erDiagram
     }
 
     GHCN_DAILY_WIDE {
-        varchar station_id PK, FK
+        varchar station_id PK,FK
         date obs_date PK
         integer tmax
         integer tmin
@@ -352,7 +356,7 @@ erDiagram
     }
 
     STORM_LOCATIONS_10YR {
-        bigint event_id PK, FK
+        bigint event_id PK,FK
         integer location_index PK
         integer yearmonth
         bigint episode_id
