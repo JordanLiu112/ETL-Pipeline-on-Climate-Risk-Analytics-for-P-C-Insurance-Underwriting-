@@ -83,13 +83,49 @@ ul.task-list li input[type="checkbox"] {
 <td>4: <a href="https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT">PostgreSQL <code>ON CONFLICT</code></a>; 7: <code>sql/tests/t02-rerun-changes-nothing.sql</code></td>
 </tr>
 <tr class="even">
+<td>2026-11-10</td>
+<td>building</td>
+<td>FIPS code matching in <code>src\load_geocoder_api.py</code></td>
+<td>Google Gemini 3.6</td>
+<td><a href="ai/prompts/p02_geocoder_api.txt">ai/prompts/p02_geocoder_api.txt</a></td>
+<td>Kept most of it as it is after checking it over, performing a number of tests, and finding no issues.</td>
+<td>7: <a href="sql\tests\t02_geocoder_api.sql">sql\tests\t02_geocoder_api.sql</a></td>
+</tr>
+<tr class="odd">
 <td>2026-11-11</td>
 <td>building</td>
 <td>Loader function for GHCN daily data</td>
 <td>Google Gemini 3.6</td>
-<td>Help me write the load_ghcn function so that it looks like the load_csv template</td>
+<td><a href="ai/prompts/p02_load_ghcn.txt">ai/prompts/p02_load_ghcn_prompt.txt</a></td>
 <td>Kept the CSV path definitions, COPY…FROM STDIN, copy.write(); added filters for target elements and target station types at top of file, added progress indicators (‘Loaded x rows…’), added TRUNCATE idempotency safety, put all code under ‘with connect’ statement; discarded temp staging table and INSERT…ON CONFLICT which slowed down huge load</td>
-<td>1: 50M rows loaded into target table, as expected; 2; 3: <code>ai/Steps/load_ghcn_steps.sql</code>; 6: <code>ai/Tests/load_ghcn_test.sql</code></td>
+<td>1: 50M rows loaded into target table, as expected; 2; 3: <code>ai/Steps/s02_load_ghcn.sql</code>; 7: 47,502,704 rows after running load twice, -1 after truncating, see <code>sql/tests/t02_load_ghcn.sql</code>.</td>
+</tr>
+<tr class="even">
+<td>2026-11-11</td>
+<td>building</td>
+<td><code>src/refresh_noaa.py</code></td>
+<td>ChatGPT (GPT-6)</td>
+<td><a href="prompts/noaa_refresh.txt">prompt</a></td>
+<td>Used an AI-generated starting point based on the provided <code>refresh.py</code> example. Modified the CSV loading to handle empty strings and NULL values correctly and adjusted the handling of <code>event_yearmonth</code> to match our database.</td>
+<td>1: Incorrect Details updates decreased from 10,745 to 0 after the fix; 3: Reviewed the loading, validation, and merge process; 6: Tested repeated refreshes and confirmed zero additional updates. Also tested rollback by intentionally triggering an error and checking <code>ingestion_runs</code>.</td>
+</tr>
+<tr class="odd">
+<td>2026-11-12</td>
+<td>building</td>
+<td>Refresh function for <code>src/refresh_zillow.py</code></td>
+<td>Google Gemini 3.6</td>
+<td><a href="ai/prompts/p02_refresh_zillow.txt">ai/prompts/p02_refresh_zillow_prompt.txt</a></td>
+<td>Kept <code>load_stage</code>, <code>merge</code>, and <code>validate</code>; changed the <code>fetch()</code> function so that it only reads the required metadata and target date columns, improving performance.</td>
+<td>3: <code>ai/Steps/s02_refresh_zillow.md</code> 7: <code>sql/tests/t02_refresh_zillow.sql</code></td>
+</tr>
+<tr class="even">
+<td>2026-11-15</td>
+<td>building</td>
+<td>Interactive time series chart in Python</td>
+<td>Google Gemini 3.6</td>
+<td><a href="ai/prompts/p02_TS.txt">ai/prompts/p02_TS.txt</a></td>
+<td>Changed unclear “Dollar-days” label to “Events” and clarified its meaning in a caption; added a dropdown option to filter by region (e.g.&nbsp;Midwest, South); rejected the exclusion of Washington DC.</td>
+<td>8: See <code>sql/tests/t02-simple-ts/Simple_TS.qmd</code></td>
 </tr>
 </tbody>
 </table>
@@ -99,8 +135,9 @@ ul.task-list li input[type="checkbox"] {
 <blockquote class="blockquote">
 <p>One per phase: something AI helped you build that goes beyond what you would otherwise have done, verified with check 7 or deeper. One paragraph each: what it is, what it does for the client, and how you checked it, with links.</p>
 </blockquote>
-<section id="building-name" class="level3">
-<h3 class="anchored" data-anchor-id="building-name">Building: [name]</h3>
+<section id="building-geocoder-api-loader" class="level3">
+<h3 class="anchored" data-anchor-id="building-geocoder-api-loader">Building: Geocoder API Loader</h3>
+<p>The AI helped us build the geocoder API loader beyond what I would have otherwise done. This loader was essential to match longitude and latitude from the <code>stations</code> table to the corresponding FIPS code, so that the FIPS code could be used in essential join statements with <code>county_population</code> and <code>zillow_county_monthly</code> to answer the second client question. Through joining on FIPS code, we can know when each county experiences severe weather events recorded by the local weather stations, and from there we can measure the severe weather exposure to property or person. Since spatial keys constituted material that we had not yet covered in lectures, we resorted to AI to help build the loader. The prompt is linked here: <a href="ai/prompts/p02_geocoder_api.txt">ai/prompts/p02_geocoder_api.txt</a>. We performed check 7 with a number of tests in <a href="sql\tests\t02_geocoder_api.sql">sql\tests\t02_geocoder_api.sql</a>. We inserted into the stations table a row with NULL values for elevation and state and checked that the SELECT statement in the API loader accepts the row. We also performed an empty input test, ensuring that the UPDATE statement in the loader does nothing when given a station ID that does not exist. Finally, we checked one example from the stations table and verified that its longitude and latitude did correspond to its assigned FIPS code.</p>
 </section>
 <section id="receiving-name" class="level3">
 <h3 class="anchored" data-anchor-id="receiving-name">Receiving: [name]</h3>

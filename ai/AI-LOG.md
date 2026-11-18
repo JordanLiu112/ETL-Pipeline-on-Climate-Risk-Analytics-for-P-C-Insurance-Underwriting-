@@ -1,6 +1,8 @@
-------------------------------------------------------------------------
-
-editor_options: markdown: wrap: 72 ---
+---
+editor_options: 
+    markdown: 
+        wrap: 72 
+---
 
 # AI log
 
