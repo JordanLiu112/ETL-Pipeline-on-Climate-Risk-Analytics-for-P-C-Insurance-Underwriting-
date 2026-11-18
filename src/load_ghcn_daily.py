@@ -28,6 +28,10 @@ with connect(team=TEAM) as conn:
         # Temporary staging table is not used here cuz data is too large (tens of millions of rows)
         print("Truncating target table ghcn_daily_5yrs...")
         cur.execute("TRUNCATE TABLE ghcn_daily_5yrs;")
+        # Drop primary key temporarily for faster loading
+        cur.execute(
+            "ALTER TABLE ghcn_daily_5yrs DROP CONSTRAINT IF EXISTS ghcn_daily_5yrs_pkey;"
+        )
 
         copy_sql = "COPY ghcn_daily_5yrs FROM STDIN (FORMAT csv, HEADER false)"
         total_rows = 0
@@ -49,5 +53,11 @@ with connect(team=TEAM) as conn:
 
             print(f"  -> Loaded {cur.rowcount:,} rows from {csv_file.name}.")
             total_rows += cur.rowcount
+
+        # Rebuilt primary key
+        print("Rebuilding primary key on ghcn_daily_5yrs...")
+        cur.execute(
+            "ALTER TABLE ghcn_daily_5yrs ADD PRIMARY KEY (station_id, obs_date, element);"
+        )
 
         print(f"\nSUCCESS: Loaded a total of {total_rows:,} rows across all files.")
