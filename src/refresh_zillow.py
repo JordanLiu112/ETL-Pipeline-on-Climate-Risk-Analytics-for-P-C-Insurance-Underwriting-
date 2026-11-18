@@ -2,11 +2,17 @@
 https://www.zillow.com/research/data/
 Go to Home Values, select Smoothed, Seasonally Adjusted, All Homes by County
 
-Run this in your terminal, adjusting start and end dates as you see fit:
+By default, this script first downloads the Zillow data from the website. Use --skip-download
+to skip the download step. The script only refreshes data from 2021-01-01 onwards by default. 
+(load_zillow loads only data from 2021-01-01 onwards to save storage.)
 
-    python src/refresh_zillow.py --team comet --start 2025-11-01 --end 2027-01-01
+Run this in your terminal. Can choose to filter by date:
 
-    python src/refresh_zillow.py --team comet --start 2025-11-01 --end 2027-01-01 --dry-run
+    python src/refresh_zillow.py --team comet
+
+    python src/refresh_zillow.py --team comet --start 2021-01-01 --end 2027-01-01
+
+    python src/refresh_zillow.py --team comet --skip-download --dry-run
 """
 
 from __future__ import annotations
@@ -14,6 +20,8 @@ from __future__ import annotations
 import argparse
 from datetime import date
 from pathlib import Path
+import shutil
+import urllib.request
 
 import pandas as pd
 import psycopg
@@ -21,6 +29,7 @@ import psycopg
 from course_db import connect
 
 SOURCE = "Zillow County Home Value Estimates"
+DEFAULT_URL = "https://files.zillowstatic.com/research/public_csvs/zhvi/County_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv"
 DEFAULT_CSV = Path("data/raw/Zillow/County_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv")
 
 ID_VARS = [
@@ -44,21 +53,40 @@ NEEDED_ID_VARS = [
     "MunicipalCodeFIPS",
 ]
 
-def fetch(start: date, end: date, csv_path: Path = DEFAULT_CSV) -> list[tuple]:
+
+def download_source(url: str, dest: Path) -> Path:
+    """Download a source CSV atomically into data/raw/Zillow/."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = dest.with_suffix(".csv.tmp")
+    print(f"Downloading {url} -> {dest} ...")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, open(tmp_file, "wb") as out:
+            shutil.copyfileobj(response, out)
+        tmp_file.replace(dest)
+    except Exception:
+        tmp_file.unlink(missing_ok=True)
+        raise
+    return dest
+
+
+def fetch(
+    start: date | None = None,
+    end: date | None = None,
+    csv_path: Path = DEFAULT_CSV,
+) -> list[tuple]:
     """Read the Zillow CSV, convert [start, end) date columns into long rows, and return rows as tuples"""
     if not csv_path.exists():
         raise FileNotFoundError(f"Zillow source file not found: {csv_path}")
 
-    df = pd.read_csv(csv_path)
-
-    # Filter monthly columns to [start, end) before melting to avoid unpivoting full history
+    # Filter monthly columns to [start, end) before melting to avoid unpivoting unwanted history
     # Inspect headers first so we only read required metadata and target date columns
     all_cols = pd.read_csv(csv_path, nrows=0).columns
-    date_cols = [
-        col
-        for col in all_cols
-        if col not in ID_VARS and start <= date.fromisoformat(col) < end
-    ]
+    date_cols = []
+    for col in all_cols:
+        if col not in ID_VARS:
+            col_date = date.fromisoformat(col)
+            if (start is None or col_date >= start) and (end is None or col_date < end):
+                date_cols.append(col)
     if not date_cols:
         return []
 
@@ -69,7 +97,7 @@ def fetch(start: date, end: date, csv_path: Path = DEFAULT_CSV) -> list[tuple]:
     muni_fips = df["MunicipalCodeFIPS"].fillna(0).astype(int).astype(str).str.zfill(3)
     df["fips"] = state_fips + muni_fips
 
-    long_df = df.melt(
+    long_df = df.assign(fips=state_fips + muni_fips).melt(
         id_vars=["RegionID", "fips", "RegionName", "State", "Metro", "SizeRank"],
         value_vars=date_cols,
         var_name="obs_date",
@@ -216,22 +244,38 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Refresh Zillow county ZHVI data safely.")
     parser.add_argument("--team", required=True, help="your team, e.g. comet")
     parser.add_argument(
-        "--start", type=date.fromisoformat, required=True, help="first date to load, YYYY-MM-DD"
+        "--start",
+        type=date.fromisoformat,
+        default=date(2021, 1, 1), # load data from 2021-01-01 by default
+        help="first date to load, YYYY-MM-DD (default: all available)",
     )
     parser.add_argument(
-        "--end", type=date.fromisoformat, required=True, help="day after last date to load, YYYY-MM-DD"
+        "--end",
+        type=date.fromisoformat,
+        default=None,
+        help="day after last date to load, YYYY-MM-DD (default: all available)",
+    )
+    parser.add_argument(
+        "--url", default=DEFAULT_URL, help="URL to download Zillow county CSV from"
     )
     parser.add_argument(
         "--csv", type=Path, default=DEFAULT_CSV, help="path to Zillow county CSV"
+    )
+    parser.add_argument(
+        "--skip-download",
+        action="store_true",
+        help="use existing file at --csv instead of downloading",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="run checks and merge, report counts, then roll back"
     )
     args = parser.parse_args()
 
+    csv_path = args.csv if args.skip_download else download_source(args.url, args.csv)
+
     with connect(team=args.team) as conn:
         with conn.transaction():
-            rows = fetch(args.start, args.end, csv_path=args.csv)
+            rows = fetch(args.start, args.end, csv_path=csv_path)
             load_stage(conn, rows)
             problems = validate(conn)
             if problems:

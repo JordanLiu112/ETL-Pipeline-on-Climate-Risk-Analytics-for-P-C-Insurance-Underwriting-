@@ -1,9 +1,10 @@
 """Refresh yearly US census county population estimates
 
-Run it as your team:
+Run it as your team (add --skip-download to use an existing local file):
 
     python src/refresh_census.py --team comet
-    python src/refresh_census.py --team comet --csv data/raw/Census/co-est2025-alldata.csv
+    python src/refresh_census.py --team comet --skip-download
+    python src/refresh_census.py --team comet --csv data/raw/Census/co-est2025-alldata.csv --skip-download
     python src/refresh_census.py --team comet --start-year 2021 --end-year 2025
 
     python src/refresh_census.py --team comet --dry-run
@@ -13,6 +14,8 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import shutil
+import urllib.request
 
 import pandas as pd
 import psycopg
@@ -21,8 +24,25 @@ from course_db import connect
 
 # CSV contains 2021-2025 census county population estimates
 # No 2026 data available yet
+DEFAULT_URL = "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv"
 DEFAULT_CSV = Path("data/raw/Census/co-est2025-alldata.csv")
 SOURCE = "US Census County Population Estimates"
+
+
+def download_source(url: str, dest: Path) -> Path:
+    """Download a source CSV atomically into data/raw/Census/."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = dest.with_suffix(".csv.tmp")
+    print(f"Downloading {url} -> {dest} ...")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, open(tmp_file, "wb") as out:
+            shutil.copyfileobj(response, out)
+        tmp_file.replace(dest)
+    except Exception:
+        tmp_file.unlink(missing_ok=True)
+        raise
+    return dest
+
 
 # Fetch county population estimates per month from CSV
 # Return tuples (fips, obs_year, state_name, county_name, population)
@@ -45,7 +65,7 @@ def fetch(
         + counties_df["COUNTY"].astype(str).str.zfill(3)
     )
 
-    # Identify the POPESTIMATE<YYYY> columns that correspond to [start year, end year)
+    # Identify the POPESTIMATE<YYYY> columns that correspond to [start year, end year]
     pop_cols = []
     for col in counties_df.columns:
         if col.startswith("POPESTIMATE") and col.removeprefix("POPESTIMATE").isdigit():
@@ -80,6 +100,7 @@ def fetch(
         )
         for row in clean_df.itertuples(index=False)
     ]
+
 
 # Create temporary staging table
 def load_stage(conn: psycopg.Connection, rows: list[tuple]) -> None:
@@ -182,10 +203,20 @@ def main() -> None:
     )
     parser.add_argument("--team", default="comet", help="your team schema, e.g. comet")
     parser.add_argument(
+        "--url",
+        default=DEFAULT_URL,
+        help=f"URL to download Census CSV from (default: {DEFAULT_URL})",
+    )
+    parser.add_argument(
         "--csv",
         type=Path,
         default=DEFAULT_CSV,
         help=f"path to Census CSV file (default: {DEFAULT_CSV})",
+    )
+    parser.add_argument(
+        "--skip-download",
+        action="store_true",
+        help="use existing file at --csv instead of downloading",
     )
     parser.add_argument(
         "--start-year",
@@ -206,9 +237,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rows = fetch(args.csv, start_year=args.start_year, end_year=args.end_year)
+    csv_path = args.csv if args.skip_download else download_source(args.url, args.csv)
+    rows = fetch(csv_path, start_year=args.start_year, end_year=args.end_year)
 
-    # All-or-nothing transaction: if something fails halfway, all changes are rolled back. 
+    # All-or-nothing transaction: if something fails halfway, all changes are rolled back.
     with connect(team=args.team) as conn:
         with conn.transaction():
             load_stage(conn, rows)

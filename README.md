@@ -1,31 +1,10 @@
 # Climate Risk Analytics · Comet
 
-> **Starter repository for the 36-614 project.** Every requirement is in the
-> [project brief](https://stat.cmu.edu/~sgallagh/courses/mads-fall-2026/computing-36614/final-project-framework.html); these files only show where each piece goes, with short
-> examples from the shared course weather data. Replace the examples, and delete these
-> notes before you tag `handoff`.
-
 ## What this system is for
-
-*Two or three sentences: who the client is, what decision the system supports, and what
-it does not cover.*
 
 The Comet Climate Risk system is a PostgreSQL database built for a property and casualty insurance comapny's underwiting and exposure team. It combines weather and storm data to help analysts identify geographic and seasonal patterns in severe weather risk, examine changes in property damage, and distinguish between the frequency and severity of storm events. The system supports regional risk assessment and decisions but does not predict losses for individual properties or calculated insurance premiums.
 
 ## Start here
-
-*The first commands a receiving team should run, in order, with what each one should
-print. Example:*
-
-1. `python3.13 -m venv .venv` and `.venv/bin/python -m pip install -r requirements.txt`,
-   then select the `.venv` interpreter in VS Code. The install should end with
-   "Successfully installed …".
-2. `export PGUSER="andrewid@andrew.cmu.edu"` and `python -m course_db`. It should
-   print "Connected to mads_f26 as …".
-3. `python src/refresh.py --team dasher --start 2025-09-01 --end 2025-10-01 --dry-run`.
-   It should report how many rows it would insert and update, then undo everything.
-4. `python src/report.py --team dasher --state PA --start 2025-09-01 --end 2025-10-01`.
-   It should print a table of stations.
 
 Run the following commands from the respository's root directory:
 1. Set up the python environment by creating a virtual environment, activating it, and installing required packages.
@@ -42,28 +21,31 @@ Run the following commands from the respository's root directory:
     `FROM pg_tables`
     `WHERE schemaname = 'comet'`
     `ORDER BY tablename;`
-  The schema contains NOAA storm event tables, GHCN weather tables, county population estimates, Zillow home values, and an ingestion log. For a fresh database, `sql/schema.sql` creates the base tables and GHCN transformations are currently maintained sepparately.
+  The schema contains NOAA storm event tables, GHCN weather tables, county population estimates tables, Zillow home values tables, US Census Bureau ACS summary tables, NWS zone-county tables, an ingestion log, and more. For a fresh database, `sql/schema.sql` creates all permanent tables.
 4. Refresh the data.
-  The system currently uses separate refresh scripts for its data sources. Use the following commands to show available workflow:
+  Given the large size of some data, the system uses separate refresh scripts for its data sources. Use the following commands to show available workflow:
     NOAA Storm Events (2025)
       `python src/refresh_NOAA.py --team comet --start-year 2025 --end-year 2025 --dry-run`
     GHCN station metadata and inventory
       `python src/refresh_stations_and_inventory.py --team comet --dry-run`
     GHCN-Daily observations (2026)
       `python src/refresh_ghcn_daily.py --team comet --dry-run`
-    Census county population (2021–2025)
-      `python src/refresh_census.py --team comet --start-year 2021 --end-year 2025 --dry-run`
+    US Census county population estimates (2021–2026)
+      `python src/refresh_census.py --team comet --dry-run`
     Zillow county home values
-      `python src/refresh_zillow.py --team comet --start 2025-01-01 --end 2026-01-01 --dry-run`
-  Each refresh stages and validates its selected data before merging records into the database. A dry-run rolls back database changes. The GHCN station/inventory, Census, and Zillow commands require source files in their respective data/raw/ directories and the GHCN-Daily refresh also requires the wide-format table to exist.
-  Refer to docs/runbook.md for the complete refresh order, required input files, validation checks, and recovery instructions once those are finalized.
+      `python src/refresh_zillow.py --dry-run`
+    US Census Bureau ACS 5-year Summary (2021-2024)
+      `python src/refresh_acs.py --team comet --dry-run`
+    NWS Zone-County Correlation Files
+      `python src/refresh_nws.py --team comet --dry-run`
+  Each refresh stages and validates its data before merging new data into the database. A dry-run rolls back any changes. Each refresh script is designed to download the data from a URL by default. One can choose to skip the automatic download and visit the source website, download the source file manually, and move it to the correct data/raw/ directory. For raw initial loads, the load scripts for the GHCN-Daily, stations, inventory, Census, and Zillow data require source files to be downloaded manually in their respective data/raw/ directories. Also, the GHCN-Daily table needs to be converted into a wide-format table via sql/queries/q02-extreme-weather-variance/01_transform_ghcn_wide.sql before running its refresh. 
+  Refer to docs/runbook.md for a comprehensive overview of the refresh scripts, including expected results, tests, and recovery instructions.
   5. Geenerate the client reports.
-    Run the reporting script to generate results for the Climate Risk business questions.
-      `python src/report.py --team comet`
-    The script should return results from the client queries, including changes in flood property damage, seasonal severe weather exposure, billion-dollar storm trends, and storm-related fatalities. 
-    To generate the final HTML report with visualizations, run the following command:
-      `quarto render reports/report.qmd`
-    This produces the  `reports/report.html` which summarizes the findings and visualizations for the insurance client's underwriting and exposure team.
+    Run the report scripts to generate results for the core business questions. E.g.
+      `python src/report.py --team comet --limit 10`
+      `python src/r02-report-exposure.py --team comet`
+    The report scripts should return relevant results from the client queries, including changes in flood property damage, seasonal severe weather exposure, billion-dollar storm trends, and storm-related fatalities. 
+    The final HTML report with visualizations is not part of the handoff pack. That said, visualizations for the first two client queries have been prepared in the `reports` folder.
 
 ## What's in the handoff pack
 
