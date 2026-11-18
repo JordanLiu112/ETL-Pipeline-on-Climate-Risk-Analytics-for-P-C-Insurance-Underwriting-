@@ -143,9 +143,13 @@ erDiagram
 
 ## Assumptions
 
-- *(example)* The GHCN-Daily yearly files are reachable from the course server.
-- *(example)* A station with no observation row on a date is treated as not reporting,
-  not as a dry day.
+- **q04:** A blank or `'0'` `damage_property` on a Storm Events record means NOAA
+  recorded no damage estimate, not that the event caused no property damage. q04
+  counts these records as $0 in the damage totals, so a hazard type's share of all
+  damage is a lower bound. It also reports them separately
+  (`fatal_events_damage_blank`, `fatal_events_damage_zero`, and
+  `pct_fatal_events_no_damage`), because a fatal event in a building-damaging hazard
+  with no recorded damage is the under-counting signal the query looks for.
 
 ## Dependencies
 
@@ -153,9 +157,32 @@ erDiagram
 
 | Source | Where it comes from | Access and terms | Updates | Tables it feeds |
 |---------------|---------------|---------------|---------------|---------------|
-| GHCN-Daily (example) | NOAA NCEI, <https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily> | Public; no account needed | Daily, with late corrections | `stations`, `observations` |
+| GHCN-Daily station list and inventory (`ghcnd-stations.txt`, `ghcnd-inventory.txt`) | NOAA NCEI, <https://www.ncei.noaa.gov/pub/data/ghcn/daily/> | Public; no account needed | Daily | `stations`, `ghcn_inventory` |
+| GHCN-Daily yearly observations (`by_year/<year>.csv.gz`) | NOAA NCEI, <https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/> | Public; no account needed | Daily, with late corrections to past days | `ghcn_daily_5yrs` → `ghcn_daily_wide` (via the q02 transform; 2026 refreshed straight into `ghcn_daily_wide`) |
+| Census Geocoder (coordinates → county) | U.S. Census Bureau API, <https://geocoding.geo.census.gov/geocoder/geographies/coordinates> | Public; no API key. We cap requests at 20 parallel threads to stay within its limits | On demand; geography changes rarely | `stations.fips` |
+| NOAA Storm Events (details, fatalities, locations) | NOAA NCEI, <https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/> | Public; no account needed | Monthly; past years are re-issued as revised files (new `_c<date>` suffix) | `storm_details_10yr`, `storm_fatalities_10yr`, `storm_locations_10yr`, `storm_details_60yr` |
+| NWS zone–county correlation file (`bp<date>.dbx`) | NWS GIS, <https://www.weather.gov/gis/ZoneCounty> | Public; no account needed | A few times a year, when zones are renumbered | `nws_zone_county` |
+| Zillow Home Value Index (ZHVI), all homes, middle tier, smoothed and seasonally adjusted, by county | Zillow Research, <https://www.zillow.com/research/data/> (downloaded by hand) | Free for research use under Zillow's terms of use; cite Zillow | Monthly, mid-month | `zillow_county_monthly` |
+| County population estimates (`co-est2025-alldata.csv`, vintage 2025) | U.S. Census Bureau Population Estimates Program, <https://www2.census.gov/programs-surveys/popest/datasets/> | Public domain; no account needed | Yearly (new vintage each spring) | `county_population` |
+| American Community Survey 5-year table-based summary files | U.S. Census Bureau, <https://www2.census.gov/programs-surveys/acs/summary_file/> | Public domain; bulk files need no API key | Yearly (each December) | `acs_county` |
 
-- *(example)* Python 3.13 and the packages in `requirements.txt`; the course server `mads_f26`.
+**Software and services**
+
+- **Python 3.13** (3.11 or newer) and the pinned packages in `requirements.txt`:
+  `course-db` (course connection helper), `psycopg[binary]`, `azure-identity`,
+  `pandas`, `requests`, `matplotlib`, `seaborn`, `plotnine`, and the Jupyter packages
+  Quarto uses to run Python (`ipykernel`, `nbclient`, `nbformat`, `pyyaml`).
+- **Course PostgreSQL server** `mads_f26`, team schema `comet`, signed in with a CMU
+  account through Microsoft Entra ID (no password; `az login --allow-no-subscriptions`
+  helps if the browser sign-in fails). The schema has a 2 GB storage budget.
+- **Quarto** to render `reports/report.qmd`.
+- **Network access** from the machine running the loaders to the NOAA, Census, and NWS
+  sites above. Zillow has no stable download link, so its CSV must be placed in
+  `data/raw/Zillow/` by hand before `src/refresh_zillow.py` runs.
+- **Order of loading:** `sql/schema.sql` first; then stations and inventory before the
+  geocoder and the daily weather (`ghcn_daily_wide` has a foreign key to `stations`);
+  then the q02 transform; the Storm Events, NWS zone, Zillow, Census, and ACS loads are
+  independent of each other.
 
 ## Roles and authorizations
 
