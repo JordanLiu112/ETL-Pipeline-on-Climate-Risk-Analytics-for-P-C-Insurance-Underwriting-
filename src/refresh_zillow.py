@@ -2,9 +2,12 @@
 https://www.zillow.com/research/data/
 Go to Home Values, select Smoothed, Seasonally Adjusted, All Homes by County
 
-By default, this script first downloads the Zillow data from the website. Use --skip-download
+By default, this script first downloads the Zillow data from the URL. Use --skip-download
 to skip the download step. The script only refreshes data from 2021-01-01 onwards by default. 
 (load_zillow loads only data from 2021-01-01 onwards to save storage.)
+
+Note: the Zillow URL is unstable and changes with each new release, so it must be updated each month
+or the file must be downloaded manually.
 
 Run this in your terminal. Can choose to filter by date:
 

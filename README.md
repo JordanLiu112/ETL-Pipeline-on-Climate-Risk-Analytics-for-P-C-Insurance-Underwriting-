@@ -2,7 +2,7 @@
 
 ## What this system is for
 
-The Comet Climate Risk system is a PostgreSQL database built for a property and casualty insurance comapny's underwiting and exposure team. It combines weather and storm data to help analysts identify geographic and seasonal patterns in severe weather risk, examine changes in property damage, and distinguish between the frequency and severity of storm events. The system supports regional risk assessment and decisions but does not predict losses for individual properties or calculated insurance premiums.
+The Comet Climate Risk system is a PostgreSQL database built for a property and casualty insurance company's underwriting and exposure team. It combines weather and storm data to help analysts identify geographic and seasonal patterns in severe weather risk, examine changes in property damage, and distinguish between the frequency and severity of storm events. The system supports regional risk assessment and decisions but does not predict losses for individual properties or calculated insurance premiums.
 
 ## Start here
 
@@ -42,8 +42,10 @@ Run the following commands from the respository's root directory:
   Refer to docs/runbook.md for a comprehensive overview of the refresh scripts, including expected results, tests, and recovery instructions.
   5. Geenerate the client reports.
     Run the report scripts to generate results for the core business questions. E.g.
-      `python src/report.py --team comet --limit 10`
-      `python src/r02-report-exposure.py --team comet`
+      `python src/report_q01.py --team comet --limit 10`
+      `python src/report_q02.py --team comet`
+      `python src/report_q03.py --team comet`
+      `python src/report_q04.py --team comet`
     The report scripts should return relevant results from the client queries, including changes in flood property damage, seasonal severe weather exposure, billion-dollar storm trends, and storm-related fatalities. 
     The final HTML report with visualizations is not part of the handoff pack. That said, visualizations for the first two client queries have been prepared in the `reports` folder.
 

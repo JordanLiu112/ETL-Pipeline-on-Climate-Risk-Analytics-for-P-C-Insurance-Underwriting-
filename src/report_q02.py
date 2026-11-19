@@ -8,10 +8,10 @@ report program can work off the latest data.
 First command lists all types of severe weather exposure to people and property in each state in a season in a year
 You can add arguments to filter for specific states, weather types, seasons, and years. 
 
-    python src/r02-report-exposure.py --team comet
-    python src/r02-report-exposure.py --team comet --state TX --weather hail
-    python src/r02-report-exposure.py --team comet --start-year 2023 --end-year 2025 --weather hail
-    python src/r02-report-exposure.py --team comet --year 2024 --season spring --weather hail
+    python src/report_q02.py --team comet
+    python src/report_q02.py --team comet --state TX --weather hail
+    python src/report_q02.py --team comet --start-year 2023 --end-year 2025 --weather hail
+    python src/report_q02.py --team comet --year 2024 --season spring --weather hail
 """
 
 from __future__ import annotations

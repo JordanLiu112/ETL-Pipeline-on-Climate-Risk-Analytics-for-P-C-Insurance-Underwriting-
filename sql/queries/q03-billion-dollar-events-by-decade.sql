@@ -1,9 +1,9 @@
 -- Question: Is there a detectable trend in billion-dollar storm events per decade?
--- Client use: (who would act on this answer, and what would they do?)
+-- Client use: a P&C insurance firm can use this to adjust its pricing for storm insurance in response to trends
 -- Row unit:   one decade (1960s through 2020s), including decades with no qualifying events.
 -- Excludes:   events whose combined property and crop damage is under $1 billion.
 --             Blank or unparseable damage values count as $0.
--- Test:       (none yet)
+-- Test:       sql/tests/t03-billion-dollar-events-match.sql
 --
 -- Reading the result:
 --   * Compare events_per_year, not raw counts. The table covers 1965-2025, so the 1960s

@@ -1,3 +1,22 @@
+-- Question:   Which states saw the biggest rise in flood property damage, and is that rise driven by how
+--             often floods happen or how bad they are?
+-- Client use: A P&C insurance firm can use this to adjust flood risk pricing while distinguishing between the general flood risk and one-off catastrophic events
+-- Row unit:   Main state report (REPORT_Q01_STATES): one U.S. state
+--             Episode concentration report (REPORT_Q01_EPISODES): one storm episode
+-- Excludes:   * Events outside 2016–2025.
+--             * U.S. territories and D.C. (Puerto Rico, Guam, American Samoa, Virgin Islands, District of Columbia).
+--             * State report excludes non-flood events (restricted to 'Flood' and 'Flash Flood').
+--             * Episode report excludes events outside Flood, Flash Flood, Hurricane (Typhoon), Tropical Storm, and Storm Surge/Tide.
+--             * Blank or unparseable damage values count as $0 in totals, though zero-damage records are retained in event counts and average severity
+-- Test:       sql\tests\t01-q01-flood-property-damage.sql
+--
+-- Reading the result:
+--   * Compare adjusted_increase_millions (2025 CPI-adjusted dollars) alongside nominal figures, as inflation accounts for part of the raw dollar growth.
+--   * Check the sensitivity output before assuming a permanent trend: removing the single most expensive year in each 5-year window reverses the upward trend for states like North Carolina, New York, and New Mexico.
+--   * High damage increases do not always mean more frequent storms—for example, Illinois saw fewer flood events in 2021–2025, but higher average severity per event drove a ~$988M increase.
+--   * One large weather system can span multiple counties and states. Use REPORT_Q01_EPISODES (grouped by episode_id) to see how much total damage is concentrated in single catastrophic events rather than widespread baseline increases.
+--   * Roughly 63% to 75% of flood records report $0 property damage (rising over time), which pulls down avg_damage_per_event metrics.
+
 select * from comet.storm_details_10yr
 /*
 711,827 events total in storm details of the last 10 yrs

@@ -409,9 +409,7 @@ The refresh is intended to be idempotent: rerunning unchanged source files shoul
 
 *The template already contains a `src/load_csv.py` entry. Replace or revise that entry rather than creating a duplicate section.*
 
-## Program: `src/report_noaa.py`
-
-> **Draft — verify against the current script.** An earlier NOAA reporting program was inspected, but it was named `report.py`; the exact source of `report_noaa.py` was not available.
+## Program: `src/report_q01.py`
 
 | | |
 |---|---|

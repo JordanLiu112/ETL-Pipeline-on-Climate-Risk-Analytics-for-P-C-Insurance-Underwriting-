@@ -2,8 +2,18 @@
 --             and what are the implications for seasonal asset pricing?
 -- Client use: for property claims workforce planning and seasonal rates adjustment
 -- Row unit:   one state in one season of one year (2021–2025) with all types of severe weather exposure
--- Excludes:   precise duration of severe weather event and the exact heighborhoods or buildings affected by the event
+-- Excludes:   precise duration of severe weather event and the exact neighborhoods or buildings affected by the event;
+--             stations with NULL FIPS codes (32 stations), counties missing Zillow ZHVI or population data, and 2026 data.
 -- Test:       sql/tests/t02-refresh-ghcn-wide.sql
+--
+-- Reading the result:
+--   * This script creates comet.state_seasonal_weather_exposure.
+--   * *_person_days measures unique hazard days weighted by county population (an upper-bound estimate of
+--     days an average resident experiences at least one severe weather event in their county).
+--   * *_dollar_days measures compound hazard days weighted by county property value (population * avg_seasonal_zhvi),
+--     meaning multiple simultaneous hazards on the same day add together in total_dollar_days.
+--   * Seasons follow meteorological definitions (1_Winter = Dec–Feb, 2_Spring = Mar–May, 3_Summer = Jun–Aug, 4_Fall = Sep–Nov),
+--     with December grouped under its calendar year rather than the following winter's year.
 
 -- Note: The state_seasonal_weather_exposure table answers client query 2. Rerun this script to
 -- update it after running these 4 refresh scripts: refresh_census, refresh_stations_and_inventory,

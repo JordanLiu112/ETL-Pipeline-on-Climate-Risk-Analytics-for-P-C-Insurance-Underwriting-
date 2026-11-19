@@ -1,8 +1,8 @@
 """Client report: changes in flood property damage, frequency, and severity.
 
 Examples:
-    python src/report.py --team comet --limit 10
-    python src/report.py --team comet --state "ILLINOIS"
+    python src/report_q01.py --team comet --limit 10
+    python src/report_q01.py --team comet --state "ILLINOIS"
 
 Compares 2016–2020 with 2021–2025 using NOAA Storm Events data.
 Dollar amounts are nominal (not inflation-adjusted).
