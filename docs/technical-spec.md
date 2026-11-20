@@ -42,23 +42,6 @@ editor_options:
 
 ## Objects list
 
-
-> Every file a receiver needs to run or change the system.
-
-
-| Object | Type | Description |
-|----|----|----|
-| `sql/schema.sql` | SQL script | Creates every table, key, and constraint |
-| `src/refresh.py` | Program | Inbound interface: pulls new data and appends it safely |
-| `src/report.py` | Program | Client report that takes parameters |
-| `sql/queries/` | Queries | Client query library |
-| `sql/tests/` | Tests | Checks that return zero rows when the data and queries are right |
-| `reports/report.qmd` | Report | Part II report and visualizations |
-
-
-> Every file a receiver needs to run or change the system.
-
-
 | Object | Type | Description |
 |----|----|----|
 | `sql/schema.sql` | SQL script | Creates every table, primary/foreign key, index, and data check in the `comet` schema |
@@ -181,10 +164,6 @@ flowchart LR
 
 
 ## ER diagram
-
-
-> Every table, its primary and foreign keys, and how the tables relate. Once your tables exist, compare it with VS Code's **Visualize Schema** on your team's schema: every line here should match a foreign key there.
-
 
 ```mermaid
 erDiagram
@@ -476,10 +455,6 @@ erDiagram
 
 
 ## Dependencies
-
-
-> Every source the system loads, plus anything else it needs to run.
-
 
 | Source | Where it comes from | Access and terms | Updates | Tables it feeds |
 |---------------|---------------|---------------|---------------|---------------|
