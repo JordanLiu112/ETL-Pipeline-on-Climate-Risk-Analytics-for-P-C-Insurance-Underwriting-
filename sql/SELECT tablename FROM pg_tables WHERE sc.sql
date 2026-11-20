@@ -1,1 +1,1 @@
-SELECT tablename FROM pg_tables WHERE schemaname = 'comet'
+SELECT tablename FROM pg_tables WHERE schemaname = 'comet';

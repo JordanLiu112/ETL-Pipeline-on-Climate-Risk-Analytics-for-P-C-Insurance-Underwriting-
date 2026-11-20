@@ -4,6 +4,13 @@
 -- Row unit:   one station on one day with all meteorological measurements (wide table)
 -- Excludes:   M-, Q-, and S-flags, observation times, non-target elements (e.g. sand), non-target stations (e.g. volunteer rain gauges)
 -- Test:       sql/tests/t02_load_ghcn.sql
+--
+-- Reading the result:
+--   * This ETL script creates the partitioned table comet.ghcn_daily_wide (2021–2026) and does not
+--     return a result set; downstream queries read from this table.
+--   * Only seven elements are pivoted: TMAX, TMIN, PRCP, SNOW, WT03 (thunder), WT05 (hail), and WSF5 (peak 5-sec wind).
+--   * Units remain in raw GHCN tenths/millimeters (e.g., TMAX/TMIN in tenths of °C, PRCP in tenths of mm, WSF5 in tenths of m/s).
+--   * 2026 contains partial-year data, and ghcn_daily_5yrs is truncated at the end of the transaction to free space.
 
 
 -- Implementation of wide table for GHCN daily meteorological data at USW and USC stations (2021-2026)

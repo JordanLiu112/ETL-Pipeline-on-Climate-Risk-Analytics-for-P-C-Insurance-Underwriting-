@@ -2,7 +2,7 @@
 --
 -- Question:   Which storm types are systematically under-counted in physical property
 --             damage relative to human fatalities?
--- Client use: (who would act on this answer, and what would they do?)
+-- Client use: a P&C insurance company can use this to adjust its pricing for property insurance and casualty insurance
 -- Row unit:   one NOAA Storm Events event type, 2021-2025, with at least 10 deaths.
 -- Excludes:   events before 2021 or after 2025, so that every event has an ACS
 --             population; crop damage (the question is about physical property); and
