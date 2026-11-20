@@ -50,7 +50,7 @@ editor_options:
 | `src/refresh_acs.py` | Program | Refresh that downloads Census ACS 5-year county population and median home value files, checks them, and updates `acs_county` safely |
 | `src/refresh_stations_and_inventory.py` | Program | Refresh that downloads station and inventory `.txt` files from NOAA and updates `stations` and `ghcn_inventory` safely |
 | `src/refresh_ghcn_daily.py` | Program | Refresh that downloads new 2026 daily weather data from NOAA, converts it to wide format, and updates `ghcn_daily_wide_2026` safely |
-| `src/refresh_NOAA.py` | Program | Refresh that downloads the latest NOAA Storm Events CSVs and updates `storm_details_10yr`, `storm_fatalities_10yr`, `storm_locations_10yr`, and `storm_details_60yr` safely |
+| `src/refresh_noaa.py` | Program | Refresh that downloads the latest NOAA Storm Events CSVs and updates `storm_details_10yr`, `storm_fatalities_10yr`, `storm_locations_10yr`, and `storm_details_60yr` safely |
 | `src/refresh_zillow.py` | Program | Refresh that downloads smoothed, seasonally adjusted county-level Zillow values for all homes, converts the data to long format, and updates `zillow_county_monthly` safely |
 | `src/refresh_census.py` | Program | Refresh that downloads annual county population estimates from the U.S. Census Bureau, converts them to long format, and updates `county_population` safely |
 | `src/report_q01.py` | Program | Client report that compares 2016–2020 vs. 2021–2025 flood property damage, frequency, and severity by state |
@@ -106,7 +106,7 @@ flowchart LR
        L1["load_stations_and_inventory.py<br/>& refresh_stations_and_inventory.py"]
        L2["load_geocoder_api.py<br/>(20-thread lat/lon -> FIPS)"]
        L3["load_ghcn_daily_2.py (2021–2026)<br/>& refresh_ghcn_daily.py (2026)"]
-       L4["load_csv.py & refresh_NOAA.py<br/>(10yr & 60yr details)"]
+       L4["load_csv.py & refresh_noaa.py<br/>(10yr & 60yr details)"]
        L5["load_zillow.py & refresh_zillow.py<br/>(Unpivot monthly columns -> long)"]
        L6["load_census.py & refresh_census.py<br/>(Unpivot yearly columns -> long)"]
        L7["load_acs.py & refresh_acs.py<br/>(Download & stage ACS 5-yr)"]
@@ -133,10 +133,10 @@ flowchart LR
 
 
    subgraph Client["5. Analytical Queries & Client Reports"]
-       Q1["q01-flood-property-damage.sql<br/>& report_noaa.py<br/>(2016–2020 vs 2021–2025 floods)"]
-       Q2["02_production_script.sql<br/>& r02-report-exposure.py<br/>(Seasonal hazard & pricing index)"]
-       Q3["q03-billion-dollar-events-by-decade.sql<br/>(1960s–2020s $1B+ storm trends)"]
-       Q4["q04-damage-vs-fatalities-by-hazard.sql<br/>(Under-counted property damage)"]
+       Q1["q01-flood-property-damage.sql<br/>& report_q01.py<br/>(2016–2020 vs 2021–2025 floods)"]
+       Q2["02_production_script.sql<br/>& report_q02.py<br/>(Seasonal hazard & pricing index)"]
+       Q3["q03-billion-dollar-events-by-decade.sql<br/>& report_q03.py<br/>(1960s–2020s $1B+ storm trends)"]
+       Q4["q04-damage-vs-fatalities-by-hazard.sql<br/>& report_q04.py<br/>(Under-counted property damage)"]
    end
 
 
