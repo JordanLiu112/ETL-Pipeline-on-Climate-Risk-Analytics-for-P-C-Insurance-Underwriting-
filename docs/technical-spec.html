@@ -135,7 +135,7 @@ window.Quarto = {
 <tr class="even">
 <td>Receivers (taking ownership)</td>
 <td>Cupid (Richard Jiang, Brandon Cheung, April Geng, Snehil Rayal)</td>
-<td>2026-11-23 (expected)</td>
+<td>2026-11-23</td>
 </tr>
 </tbody>
 </table>
@@ -168,69 +168,17 @@ window.Quarto = {
 <td><code>handoff</code></td>
 </tr>
 <tr class="even">
-<td></td>
-<td></td>
-<td></td>
-<td></td>
-<td></td>
+<td>Gaku, Jeremy, Jordan</td>
+<td>Completed Part II report</td>
+<td>1.1</td>
+<td>2026-12-01</td>
+<td><code>parts-1-2</code></td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="objects-list" class="level2">
 <h2 class="anchored" data-anchor-id="objects-list">Objects list</h2>
-<blockquote class="blockquote">
-<p>Every file a receiver needs to run or change the system.</p>
-</blockquote>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Object</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>sql/schema.sql</code></td>
-<td>SQL script</td>
-<td>Creates every table, key, and constraint</td>
-</tr>
-<tr class="even">
-<td><code>src/refresh.py</code></td>
-<td>Program</td>
-<td>Inbound interface: pulls new data and appends it safely</td>
-</tr>
-<tr class="odd">
-<td><code>src/report.py</code></td>
-<td>Program</td>
-<td>Client report that takes parameters</td>
-</tr>
-<tr class="even">
-<td><code>sql/queries/</code></td>
-<td>Queries</td>
-<td>Client query library</td>
-</tr>
-<tr class="odd">
-<td><code>sql/tests/</code></td>
-<td>Tests</td>
-<td>Checks that return zero rows when the data and queries are right</td>
-</tr>
-<tr class="even">
-<td><code>reports/report.qmd</code></td>
-<td>Report</td>
-<td>Part II report and visualizations</td>
-</tr>
-</tbody>
-</table>
-<blockquote class="blockquote">
-<p>Every file a receiver needs to run or change the system.</p>
-</blockquote>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 33%">
@@ -276,7 +224,7 @@ window.Quarto = {
 <td>Refresh that downloads new 2026 daily weather data from NOAA, converts it to wide format, and updates <code>ghcn_daily_wide_2026</code> safely</td>
 </tr>
 <tr class="odd">
-<td><code>src/refresh_NOAA.py</code></td>
+<td><code>src/refresh_noaa.py</code></td>
 <td>Program</td>
 <td>Refresh that downloads the latest NOAA Storm Events CSVs and updates <code>storm_details_10yr</code>, <code>storm_fatalities_10yr</code>, <code>storm_locations_10yr</code>, and <code>storm_details_60yr</code> safely</td>
 </tr>
@@ -428,7 +376,7 @@ window.Quarto = {
        L1["load_stations_and_inventory.py&lt;br/&gt;&amp; refresh_stations_and_inventory.py"]
        L2["load_geocoder_api.py&lt;br/&gt;(20-thread lat/lon -&gt; FIPS)"]
        L3["load_ghcn_daily_2.py (2021–2026)&lt;br/&gt;&amp; refresh_ghcn_daily.py (2026)"]
-       L4["load_csv.py &amp; refresh_NOAA.py&lt;br/&gt;(10yr &amp; 60yr details)"]
+       L4["load_csv.py &amp; refresh_noaa.py&lt;br/&gt;(10yr &amp; 60yr details)"]
        L5["load_zillow.py &amp; refresh_zillow.py&lt;br/&gt;(Unpivot monthly columns -&gt; long)"]
        L6["load_census.py &amp; refresh_census.py&lt;br/&gt;(Unpivot yearly columns -&gt; long)"]
        L7["load_acs.py &amp; refresh_acs.py&lt;br/&gt;(Download &amp; stage ACS 5-yr)"]
@@ -455,10 +403,10 @@ window.Quarto = {
 
 
    subgraph Client["5. Analytical Queries &amp; Client Reports"]
-       Q1["q01-flood-property-damage.sql&lt;br/&gt;&amp; report_noaa.py&lt;br/&gt;(2016–2020 vs 2021–2025 floods)"]
-       Q2["02_production_script.sql&lt;br/&gt;&amp; r02-report-exposure.py&lt;br/&gt;(Seasonal hazard &amp; pricing index)"]
-       Q3["q03-billion-dollar-events-by-decade.sql&lt;br/&gt;(1960s–2020s $1B+ storm trends)"]
-       Q4["q04-damage-vs-fatalities-by-hazard.sql&lt;br/&gt;(Under-counted property damage)"]
+       Q1["q01-flood-property-damage.sql&lt;br/&gt;&amp; report_q01.py&lt;br/&gt;(2016–2020 vs 2021–2025 floods)"]
+       Q2["02_production_script.sql&lt;br/&gt;&amp; report_q02.py&lt;br/&gt;(Seasonal hazard &amp; pricing index)"]
+       Q3["q03-billion-dollar-events-by-decade.sql&lt;br/&gt;&amp; report_q03.py&lt;br/&gt;(1960s–2020s $1B+ storm trends)"]
+       Q4["q04-damage-vs-fatalities-by-hazard.sql&lt;br/&gt;&amp; report_q04.py&lt;br/&gt;(Under-counted property damage)"]
    end
 
 
@@ -485,9 +433,6 @@ window.Quarto = {
 </section>
 <section id="er-diagram" class="level2">
 <h2 class="anchored" data-anchor-id="er-diagram">ER diagram</h2>
-<blockquote class="blockquote">
-<p>Every table, its primary and foreign keys, and how the tables relate. Once your tables exist, compare it with VS Code’s <strong>Visualize Schema</strong> on your team’s schema: every line here should match a foreign key there.</p>
-</blockquote>
 <pre class="mermaid"><code>erDiagram
    STATIONS ||--o{ GHCN_INVENTORY : "has inventory"
    STATIONS ||--o{ OBSERVATIONS : "records"
@@ -774,9 +719,6 @@ window.Quarto = {
 </section>
 <section id="dependencies" class="level2">
 <h2 class="anchored" data-anchor-id="dependencies">Dependencies</h2>
-<blockquote class="blockquote">
-<p>Every source the system loads, plus anything else it needs to run.</p>
-</blockquote>
 <table class="caption-top table">
 <thead>
 <tr class="header">

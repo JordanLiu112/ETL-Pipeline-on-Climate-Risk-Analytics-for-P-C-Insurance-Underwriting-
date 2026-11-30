@@ -28,7 +28,7 @@ editor_options:
 | Role                         | Name | Date |
 |------------------------------|------|------|
 | Builders (development)       | Comet (Gaku Aihara, Jeremy Li, Jordan Liu) | 2026-11-20 |
-| Receivers (taking ownership) | Cupid (Richard Jiang, Brandon Cheung, April Geng, Snehil Rayal) | 2026-11-23 (expected) |
+| Receivers (taking ownership) | Cupid (Richard Jiang, Brandon Cheung, April Geng, Snehil Rayal) | 2026-11-23 |
 
 
 ## Revision history
@@ -37,7 +37,7 @@ editor_options:
 | Author | Reason for revision | Version | Date | Git tag or commit |
 |--------|---------------------|---------|------|-------------------|
 | Gaku, Jeremy, Jordan | Initial authoring   | 1.0     | 2026-11-20 | `handoff`         |
-|        |                     |         |      |                   |
+| Gaku, Jeremy, Jordan | Completed Part II report | 1.1 | 2026-12-01 | `parts-1-2` |
 
 
 ## Objects list
